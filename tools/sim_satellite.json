@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "timeout_seconds": 90,
+  "steps": [
+    {
+      "action": "wait",
+      "frames": 8
+    },
+    {
+      "action": "tap",
+      "name": "home_nav_menu"
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "expect_visible",
+      "name": "pg_menu",
+      "visible": true
+    },
+    {
+      "action": "tap",
+      "name": "menu_sat"
+    },
+    {
+      "action": "wait",
+      "frames": 8
+    },
+    {
+      "action": "screenshot",
+      "file": "09_satellite.png"
+    },
+    {
+      "action": "tap",
+      "name": "sat_search_open"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "sat_search_edit"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "x": 184,
+      "y": 410
+    },
+    {
+      "action": "tap",
+      "x": 202,
+      "y": 224
+    },
+    {
+      "action": "tap",
+      "x": 54,
+      "y": 318
+    },
+    {
+      "action": "tap",
+      "x": 54,
+      "y": 318
+    },
+    {
+      "action": "wait",
+      "frames": 2
+    },
+    {
+      "action": "screenshot",
+      "file": "10_keyboard.png"
+    },
+    {
+      "action": "tap",
+      "x": 361,
+      "y": 450
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "screenshot",
+      "file": "11_sat_search.png"
+    },
+    {
+      "action": "tap",
+      "name": "sat_search_row0"
+    },
+    {
+      "action": "wait",
+      "frames": 8
+    },
+    {
+      "action": "screenshot",
+      "file": "12_satellite_selected.png"
+    },
+    {
+      "action": "tap",
+      "name": "sat_back"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    }
+  ]
+}

@@ -1,0 +1,323 @@
+/* Included by app_media.c: daily all-active satellite catalog on shared NAND. */
+extern const uint8_t satellites_bin_start[] asm("_binary_satellites_bin_start");
+extern const uint8_t satellites_bin_end[] asm("_binary_satellites_bin_end");
+
+#define SAT_DIR "/nand/ham_toolbox"
+#define SAT_FILE SAT_DIR "/satellites.bin"
+#define SAT_TMP SAT_DIR "/satellites.tmp"
+#define SAT_HEADER_SIZE 12
+#define SAT_RECORD_SIZE 64
+
+static bool ensure_sat_storage(void)
+{
+    if (mosaico_nand_storage_mount(NULL) != ESP_OK) {
+        return false;
+    }
+    return mkdir(SAT_DIR, 0755) == 0 || errno == EEXIST;
+}
+
+static bool load_sat_file(const char *path)
+{
+    FILE *file = fopen(path, "rb");
+    if (!file) return false;
+    if (fseek(file, 0, SEEK_END) != 0) {
+        fclose(file);
+        return false;
+    }
+    const long length = ftell(file);
+    if (length < SAT_HEADER_SIZE || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        return false;
+    }
+    uint8_t *buffer = heap_caps_malloc((size_t)length, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buffer) buffer = malloc((size_t)length);
+    if (!buffer) {
+        fclose(file);
+        return false;
+    }
+    const bool ok = fread(buffer, 1, (size_t)length, file) == (size_t)length;
+    fclose(file);
+    if (!ok || !ham_sat_catalog_bind(buffer, (size_t)length)) {
+        free(buffer);
+        return false;
+    }
+    uint8_t *old = s_media.catalog_memory;
+    s_media.catalog_memory = buffer;
+    s_media.catalog_size = (size_t)length;
+    s_media.catalog_from_file = true;
+    free(old);
+    return true;
+}
+
+static void load_ephemeris_date(void)
+{
+    nvs_handle_t nvs;
+    int64_t day = 0;
+    if (nvs_open("ephem", NVS_READONLY, &nvs) == ESP_OK) {
+        (void)nvs_get_i64(nvs, "day", &day);
+        nvs_close(nvs);
+    }
+    s_media.ephem_last_day = (int)day;
+    const time_t t = (time_t)(day * 86400);
+    struct tm tm_utc;
+    if (day > 0 && gmtime_r(&t, &tm_utc)) {
+        strftime(s_media.ephem_date, sizeof(s_media.ephem_date), "%Y-%m-%d", &tm_utc);
+    }
+}
+
+static bool load_sat_catalog(void)
+{
+    load_ephemeris_date();
+    if (ensure_sat_storage() && load_sat_file(SAT_FILE)) {
+        copy_text(s_media.ephem_message, sizeof(s_media.ephem_message), "每日星历文件已加载");
+        ESP_LOGI(TAG, "satellite catalog loaded from NAND: %u objects",
+                 (unsigned)ham_sat_catalog_count());
+        return true;
+    }
+    const size_t embedded_size = (size_t)(satellites_bin_end - satellites_bin_start);
+    if (ham_sat_catalog_bind(satellites_bin_start, embedded_size)) {
+        copy_text(s_media.ephem_message, sizeof(s_media.ephem_message), "使用固件内置星历，等待每日更新");
+        ESP_LOGI(TAG, "satellite catalog loaded from firmware: %u objects",
+                 (unsigned)ham_sat_catalog_count());
+        return true;
+    }
+    copy_text(s_media.ephem_message, sizeof(s_media.ephem_message), "卫星星历不可用");
+    return false;
+}
+
+static bool sat_csv_field(const char *line, int wanted, char *out, size_t capacity)
+{
+    if (!line || !out || capacity == 0) return false;
+    int field = 0;
+    const char *p = line;
+    while (*p) {
+        const bool quoted = *p == '"';
+        if (quoted) p++;
+        size_t used = 0;
+        while (*p) {
+            if (quoted && *p == '"') {
+                if (p[1] == '"') {
+                    if (field == wanted && used + 1 < capacity) out[used++] = '"';
+                    p += 2;
+                    continue;
+                }
+                p++;
+                break;
+            }
+            if (!quoted && (*p == ',' || *p == '\r' || *p == '\n')) break;
+            if (field == wanted && used + 1 < capacity) out[used++] = *p;
+            p++;
+        }
+        if (field == wanted) {
+            out[used] = '\0';
+            return true;
+        }
+        if (*p == ',') {
+            p++;
+            field++;
+        } else {
+            break;
+        }
+    }
+    return false;
+}
+
+static int64_t sat_epoch_to_unix(const char *iso)
+{
+    int year = 0, mon = 0, day = 0, hour = 0, minute = 0;
+    double second = 0.0;
+    if (sscanf(iso, "%d-%d-%dT%d:%d:%lf", &year, &mon, &day, &hour, &minute, &second) != 6)
+        return 0;
+    int y = year - (mon <= 2 ? 1 : 0);
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const int yoe = y - era * 400;
+    const int doy = (153 * (mon + (mon > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const int64_t days = (int64_t)era * 146097 + doe - 719468;
+    return days * 86400 + hour * 3600 + minute * 60 + (int64_t)second;
+}
+
+static bool sat_csv_to_gp(const char *line, ham_sat_gp_t *gp)
+{
+    char name[64], epoch[40], motion[32], ecc[32], incl[32], raan[32], argp[32], mean[32], norad[20];
+    if (!sat_csv_field(line, 0, name, sizeof(name)) ||
+            !sat_csv_field(line, 11, norad, sizeof(norad)) ||
+            !sat_csv_field(line, 2, epoch, sizeof(epoch)) ||
+            !sat_csv_field(line, 3, motion, sizeof(motion)) ||
+            !sat_csv_field(line, 4, ecc, sizeof(ecc)) ||
+            !sat_csv_field(line, 5, incl, sizeof(incl)) ||
+            !sat_csv_field(line, 6, raan, sizeof(raan)) ||
+            !sat_csv_field(line, 7, argp, sizeof(argp)) ||
+            !sat_csv_field(line, 8, mean, sizeof(mean))) return false;
+    memset(gp, 0, sizeof(*gp));
+    gp->norad = (uint32_t)strtoul(norad, NULL, 10);
+    gp->epoch_unix = sat_epoch_to_unix(epoch);
+    gp->mean_motion = (float)strtod(motion, NULL);
+    gp->eccentricity = (float)strtod(ecc, NULL);
+    gp->inclination_deg = (float)strtod(incl, NULL);
+    gp->raan_deg = (float)strtod(raan, NULL);
+    gp->arg_perigee_deg = (float)strtod(argp, NULL);
+    gp->mean_anomaly_deg = (float)strtod(mean, NULL);
+    copy_text(gp->name, sizeof(gp->name), name);
+    return gp->norad > 0 && gp->epoch_unix > 0 && gp->mean_motion > 0.0f &&
+           gp->eccentricity >= 0.0f && gp->eccentricity < 0.95f &&
+           isfinite(gp->inclination_deg) && isfinite(gp->raan_deg);
+}
+
+static bool ephemeris_download_file(void)
+{
+    if (!ensure_sat_storage()) {
+        copy_text(s_media.ephem_message, sizeof(s_media.ephem_message), "NAND 不可用，无法保存星历");
+        return false;
+    }
+    FILE *output = fopen(SAT_TMP, "wb");
+    if (!output) return false;
+    uint8_t header[SAT_HEADER_SIZE] = {0};
+    bool ok = fwrite(header, 1, sizeof(header), output) == sizeof(header);
+    esp_http_client_config_t config = {
+        .url = CELESTRAK_ACTIVE_CSV,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 45000,
+        .buffer_size = 1024,
+        .buffer_size_tx = 512,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (!client) {
+        fclose(output);
+        return false;
+    }
+    uint32_t count = 0;
+    size_t line_len = 0;
+    if (ok && esp_http_client_open(client, 0) == ESP_OK &&
+            esp_http_client_fetch_headers(client) >= 0 &&
+            esp_http_client_get_status_code(client) == 200) {
+        uint8_t chunk[512];
+        int n;
+        while (ok && (n = esp_http_client_read(client, (char *)chunk, sizeof(chunk))) > 0) {
+            for (int i = 0; i < n && ok; ++i) {
+                const char ch = (char)chunk[i];
+                if (ch == '\n' || ch == '\r') {
+                    if (line_len > 0) {
+                        s_media.ephem_line[line_len] = '\0';
+                        line_len = 0;
+                        ham_sat_gp_t gp;
+                        if (sat_csv_to_gp(s_media.ephem_line, &gp)) {
+                            uint8_t record[SAT_RECORD_SIZE];
+                            ham_sat_catalog_encode_record(&gp, record);
+                            ok = fwrite(record, 1, sizeof(record), output) == sizeof(record);
+                            count++;
+                        }
+                    }
+                } else if (line_len + 1 < sizeof(s_media.ephem_line)) {
+                    s_media.ephem_line[line_len++] = ch;
+                } else {
+                    line_len = 0;
+                }
+            }
+            if (count > 0 && (count % 1000) == 0) {
+                lock_media();
+                snprintf(s_media.ephem_message, sizeof(s_media.ephem_message),
+                         "正在更新星历：已解析 %u 颗…", (unsigned)count);
+                unlock_media();
+            }
+        }
+    } else {
+        ok = false;
+    }
+    esp_http_client_close(client);
+    esp_http_client_cleanup(client);
+    if (ok && count >= 100) {
+        ham_sat_catalog_encode_header(header, count);
+        ok = fseek(output, 0, SEEK_SET) == 0 &&
+             fwrite(header, 1, sizeof(header), output) == sizeof(header) &&
+             fflush(output) == 0;
+    } else {
+        ok = false;
+    }
+    fclose(output);
+    if (!ok) {
+        remove(SAT_TMP);
+        return false;
+    }
+    remove(SAT_FILE);
+    if (rename(SAT_TMP, SAT_FILE) != 0) {
+        remove(SAT_TMP);
+        return false;
+    }
+    (void)mosaico_nand_storage_reclaim();
+    return load_sat_file(SAT_FILE);
+}
+
+static void ephemeris_refresh_now(void)
+{
+    lock_media();
+    if (s_media.ephem_refreshing) {
+        unlock_media();
+        return;
+    }
+    s_media.ephem_refreshing = true;
+    copy_text(s_media.ephem_message, sizeof(s_media.ephem_message), "正在更新全部 active 星历…");
+    unlock_media();
+    const bool ok = ephemeris_download_file();
+    const int64_t day = (int64_t)(time(NULL) / 86400);
+    if (ok) {
+        nvs_handle_t nvs;
+        if (nvs_open("ephem", NVS_READWRITE, &nvs) == ESP_OK) {
+            (void)nvs_set_i64(nvs, "day", day);
+            (void)nvs_commit(nvs);
+            nvs_close(nvs);
+        }
+        lock_media();
+        s_media.ephem_last_day = (int)day;
+        const time_t t = (time_t)(day * 86400);
+        struct tm tm_utc;
+        if (gmtime_r(&t, &tm_utc))
+            strftime(s_media.ephem_date, sizeof(s_media.ephem_date), "%Y-%m-%d", &tm_utc);
+        snprintf(s_media.ephem_message, sizeof(s_media.ephem_message),
+                 "星历已更新：%u 颗", (unsigned)ham_sat_catalog_count());
+        s_media.ephem_refreshing = false;
+        unlock_media();
+        ESP_LOGI(TAG, "daily catalog updated: %u satellites", (unsigned)ham_sat_catalog_count());
+    } else {
+        lock_media();
+        copy_text(s_media.ephem_message, sizeof(s_media.ephem_message),
+                  "星历更新失败，继续使用最近快照");
+        s_media.ephem_refreshing = false;
+        unlock_media();
+        ESP_LOGW(TAG, "daily catalog update failed; keeping previous snapshot");
+    }
+}
+
+size_t app_media_sat_count(void)
+{
+    lock_media();
+    const size_t count = ham_sat_catalog_count();
+    unlock_media();
+    return count;
+}
+
+bool app_media_sat_at(size_t index, ham_sat_gp_t *out)
+{
+    lock_media();
+    const bool ok = ham_sat_catalog_at(index, out);
+    unlock_media();
+    return ok;
+}
+
+bool app_media_sat_find(uint32_t norad, ham_sat_gp_t *out)
+{
+    lock_media();
+    const bool ok = ham_sat_catalog_find_norad(norad, out);
+    unlock_media();
+    return ok;
+}
+
+size_t app_media_sat_search(const char *query, size_t offset, ham_sat_gp_t *out,
+                            size_t max_results, size_t *total_matches)
+{
+    lock_media();
+    const size_t count = ham_sat_catalog_search(query, offset, out, max_results, total_matches);
+    unlock_media();
+    return count;
+}

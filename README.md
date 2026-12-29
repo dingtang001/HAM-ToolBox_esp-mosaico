@@ -1,96 +1,106 @@
-# ESP-Mosaico ham_toolbox
+# HAM Toolbox for ESP-Mosaico
 
-Created with `python mosaico.py project init my_app`.
-The same GSP scene and portable C UI run on PC and ESP-Mosaico.
+面向业余无线电爱好者的 ESP-Mosaico（ESP32-S31）触屏工具箱。应用使用 480×480 CO5300 触摸屏、Wi‑Fi、ES8311 麦克风/扬声器和 BMI270 IMU，支持在线编译、GSP 原生模拟器预览以及通过 Vibe Mode 安装。
 
-From the workspace root:
+## 已实现功能
 
-```sh
-python mosaico.py project sim --project projects/ham_toolbox --interactive
-python mosaico.py recover
-python mosaico.py iris system-update --project projects/ham_toolbox
-```
+首页显示本地时间、日期、中文天气、Wi‑Fi 状态与观测位置。主菜单和每个工具均为独立页面：
 
-Run `recover` before the first install on a blank or unverified device.
-Use `system-update` for new apps or changed resources/layouts. Use `app-update`
-only for code changes with an identical full partition table and resources.
+| 页面 | 功能 |
+| --- | --- |
+| 网络广播 | 三个内置 MP3 直链示例、自定义电台 URL 键盘输入、播放/暂停/停止、音量调节。设备端使用 esp_audio_simple_player 与 ES8311 播放。 |
+| 设置 | 哈尔滨/北京/上海/广州快捷位置、经纬度/海拔/时区步进修改、音量、CW 音调和 WPM；写入 NVS。 |
+| 考试刷题 | 内置 A/B/C 三类 2025 版 CRAC 题库（683 / 1143 / 1282 题），顺序与随机练习、单选/多选、即时判分、进度与正确率持久化。 |
+| 短波传播 | 160m–6m 共 11 个短波频段、频率范围、用途、昼夜传播评级、太阳高度与本地时间 24 小时色带。 |
+| CW 收发 | ASCII/数字/常用标点摩尔斯编码、扬声器自动键发报、麦克风 Goertzel 音调解码、自适应点划时长与 WPM 估计。 |
+| 卫星跟踪 | 内置 17,015 颗 active 卫星快照；按名称或 NORAD 编号检索并加入最多 32 颗自定义跟踪列表；实时方位/仰角、天空图与未来 24 小时可见过境。 |
+| SSTV 收发 | Robot36、320×240 RGB565、8 kHz；麦克风接收并显示图像，扬声器发射最近接收图或内置测试图案。 |
+| FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议，显示当前/上次呼号、网格、发话状态、当前站点、QSO 与事件计数。 |
 
-To add an Iris UART link, run from the generated project directory with ESP-IDF
-activated:
+菜单右上角“‹ / ›”按钮与 IMU 甩动共用同一套 220 ms 整页滑动动画。BMI270 检测左/右/上/下甩动，带 900 ms 冷却防抖；模态页（键盘、答题、卫星检索）不响应整页切换。
 
-```sh
-idf.py -B build-uart -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.application.defaults;sdkconfig.uart.defaults" build
-```
+## 每日星历
 
-For USB Serial/JTAG, replace `uart` with `usj` in the build directory and overlay
-filename. These optional overlays retain the default transports. UART uses the
-UART0 console pins at 115200 baud. Separate build directories keep each generated
-`sdkconfig` independent; changing defaults does not override an existing config.
+星历来源为 CelesTrak active 目录：
+<https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv>
 
-Application components:
+固件内置 2026-12-29 UTC 快照，共 17,015 颗卫星。设备联网并完成 NTP 校时后，每个 UTC 日首次检查会下载 active CSV，流式筛选所有有效轨道记录，写入紧凑的 HSAT 二进制文件：
 
-- `components/app_config`: device-side shared configuration reads from Vibe Mode.
-- `components/app_hello`: portable UI behavior and private controller state.
-- `components/app_display`: BSP-to-GSP display and optional touch policy.
-- `main`: device startup and dependency composition only.
-- `components/app_hello/host`: desktop adapter and its separate CMake build,
-  reusing the same controller and public header; excluded from the ESP32 build.
-- `components/app_hello/ui/main.json`: authored scene; generated bindings and bundles stay in the build.
+~~~text
+/nand/ham_toolbox/satellites.bin
+~~~
 
-`project sim` discovers a unique scene under `components/*/ui/main.json` (or the
-older root `ui/main.json`). With multiple scenes, select one using `--scene PATH`,
-relative to the project. This previews only that scene; omit `--scene` to run the
-PC backend and its compiled application behavior.
+文件写入采用临时文件替换，完成后调用 mosaico_nand_storage_reclaim()；最近一次成功目录写入 NVS 并在重启后优先加载。断网或下载失败时继续使用最近成功文件或固件内置快照。GP 数据只用于简化 J2/开普勒过境规划，不作为精密定轨产品。
 
-Dependency direction is `main -> app_hello -> ESP-GSP`,
-`main -> app_display -> BSP/ESP-GSP`, and
-`main -> app_config -> esp_mosaico_app_recovery`. No application component depends on
-`main` or on its sibling. Public headers live in `include/`; private state stays
-in implementation files. Each component README includes its contract and usage.
+## 题库来源
 
-Device startup reads the saved `wifi_ssid` and `wifi_password` through
-`app_config_load_wifi()` and the public `mosaico_shared_get()` API. Configure Wi-Fi
-in Vibe Mode; shared values live in `sysmeta/shared` and remain available when
-switching to an application. Startup logs availability only and clears the
-temporary credentials. Missing or invalid configuration leaves the UI running.
-Hello World does not start a Wi-Fi connection; use the loaded snapshot when
-adding a device networking component. An empty saved password means an open
-network; a missing password key means configuration is incomplete.
+题库由本机 HAM一点通 SQLite 数据库导出，元数据为 bank_version 20250728 / bank_rev 20250809。共 1,375 条独立题目，分类映射 3,108 条；53 道带官方附图题在题干标注“[含官方附图]”。
 
-For API keys, tokens and other shared strings, configure a custom key in
-Vibe Mode > Settings > Shared information and follow the example in
-[`app_config`](components/app_config/README.md). Default to this public read path
-for user-provisioned shared configuration. Keep secrets out of source and logs,
-and preserve NVS on errors. The PC backend does not access device configuration.
-[`AGENTS.md`](AGENTS.md) carries these conventions into generated projects.
+题库内容版权归 CRAC 所有，HAM一点通元数据注明采用 CC BY-NC-SA 4.0、禁止商业使用。本项目仅用于离线学习，正式考试以官方最新题库为准。导出工具为 tools/import_exam_sqlite.py。
 
-When adding behavior, keep `main` as a composition root. Add cohesive `app_*`
-components only for independent responsibilities, declare public/private CMake
-dependencies explicitly, and keep the graph acyclic. Avoid cross-module globals;
-pass handles, context and value snapshots. Keep each public API comment within
-three lines, describing its purpose and key preconditions/results. Put detailed
-ownership, lifecycle, threading and timeout contracts in the component README;
-document units and ranges beside fields.
-Third-party dependencies retain upstream names. Pins and workspace overrides live
-in `main/idf_component.yml` and the root CMake configuration. Apply local patches
-in a dedicated dependency checkout and select it with `override_path`; never edit
-`managed_components/` in place.
+## FMO 监控协议
 
-Projects created with older templates may need to register their local Iris
-checkout explicitly so ESP-IDF trusts its `idf.py` extension. Before
-`include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/mosaico_idf_project.cmake")`, add:
+参考实现：<https://github.com/54dashayu/esp32-fmo-companion>
 
-```cmake
-set(MOSAICO_ESP_IRIS_ROOT "${MOSAICO_UTILS_ROOT}/ESP-Iris")
-list(APPEND EXTRA_COMPONENT_DIRS "${MOSAICO_ESP_IRIS_ROOT}/components/esp_iris")
-```
+在“FMO 监控 → 编辑主机”填写局域网 FMO 主机的 IP 或域名（可带端口，可粘贴 http/https/ws URL，保存时会规范化为主机名）。应用连接：
 
-For a separate Iris checkout, set `MOSAICO_ESP_IRIS_ROOT` to its actual path,
-matching `main/idf_component.yml`. Then run `idf.py reconfigure` in the activated
-ESP-IDF environment and retry `mosaico.py iris system-update` from the workspace.
+~~~text
+ws://<host>/events
+ws://<host>/ws
+~~~
 
-Git, editor and hook entry files stay at the root; format rules, project policy
-and setup instructions live in `tools/quality/`. See its README to enable hooks.
-The `tools/quality/policy.json` prefix rule checks local application component names.
-Architecture and API semantics also require code review; formatter/static-analysis
-success alone does not establish those contracts.
+解析 qso/callsign、station/getCurrentResponse、station/getListResponse 和 qso/getListResponse。当前版本只监控事件与站点，不订阅 /audio，也不发送通联音频。
+
+## 架构
+
+| 路径 | 职责 |
+| --- | --- |
+| main/ | 组合根：Recovery、NVS、共享 Wi‑Fi、媒体服务、GSP 与控制器启动 |
+| components/app_core/ | 可移植算法：题库、全量卫星目录/传播、短波、CW、Robot36 SSTV、FMO JSON 协议 |
+| components/app_media/ | 设备适配：Wi‑Fi、Open-Meteo、NTP、网络电台、ES8311、NAND 星历、NMEA UART、BMI270、WebSocket |
+| components/app_ham/ | 13 页 GSP 场景、中文字体、控制器、Canvas 绘制、页面位移动画与 Host 适配器 |
+| components/app_display/ | CO5300/CST9217 的 GSP 显示与触摸初始化 |
+| components/cjson/ | FMO/天气 JSON 解析所用 cJSON 1.7.18 |
+| tests/ | 可移植核心算法自动测试 |
+
+设备构建不编译 host/ 目录；Host CMake 复用同一份 app_ham.c 与 app_core 源码。GSP 静态文本由 GSPC 烘焙，运行期中文通过嵌入的 Noto Sans SC 子集由 FreeType 渲染。
+
+## 构建
+
+工作区要求 Python 3.10+、Git 2.28+，ESP-IDF 必须为固定提交 7b9cc1ac79f865983f59bb8ff3ff43eb74ff1dbe。推荐使用工作区低噪声构建器：
+
+~~~powershell
+python submodule\esp-mosaico-utils\mosaico-tools\skills\idf-low-noise-build\scripts\idf_low_noise_build.py --project projects\ham_toolbox --idf-path C:\Users\ADM\Desktop\esp-mosaico-vibe-26.0.5\.tools\esp-idf-pinned build
+~~~
+
+项目 CMake 对 libpng 1.6.59 强制预先包含 sys/_types.h，并关闭该目标的 ccache direct mode，以兼容固定 ESP-IDF/Newlib 组合；未修改 managed_components。
+
+## 模拟器
+
+首次先完成一次 Host 构建：
+
+~~~powershell
+python mosaico.py project sim --project projects\ham_toolbox --headless --duration 3
+~~~
+
+运行期中文需要传入动态字体。项目自带四个有界场景：
+
+- tools/sim_smoke.json：首页、菜单、电台、设置、题库、短波、CW
+- tools/sim_satellite.json：全目录卫星检索、键盘输入、加入自定义跟踪
+- tools/sim_sstv_fmo.json：SSTV 接收/发射与 FMO 模拟监控
+- tools/sim_gesture.json：整页左右滑动中间帧与完成状态
+
+所有场景均执行真实 Host C 控制器和官方 sim_bridge，而非只渲染静态场景。
+
+## NMEA 与硬件配置
+
+主板没有内置 GNSS。menuconfig 的 HAM Toolbox media and NMEA 中可启用可选 NMEA UART，并配置端口、TX/RX GPIO 与波特率；默认关闭。启用后读取 $GPRMC/$GNRMC/$GPGGA/$GNGGA（9600 baud、8N1），有效定位优先于设置坐标，用于首页、天气、传播和卫星观测点。未定位时自动回退到设置坐标。
+
+Wi‑Fi 凭据来自 Vibe Mode 共享配置，以 RAM-only 方式交给 Wi‑Fi 驱动，不写入本项目 NVS。FMO 主机、位置、题库统计、自定义卫星列表与显示设置保存在 NVS ham 命名空间。
+
+## 已验证范围
+
+- 固件目标 esp32s31 完整编译通过。
+- 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、题目数量与答案、FMO JSON、17,015 颗目录检索及 ISS 过境计算、短波条件。
+- GSP 原生模拟器四个交互场景通过，覆盖主要页面点击、键盘输入、答题、卫星检索、SSTV、FMO 与滑动动画。
+- 尚无实体设备验收：真实 Wi‑Fi 拓扑、HTTPS 电台流与天气、ES8311 听感、NAND 首次挂载、UART GPS 和 BMI270 轴映射与阈值需上板调整。模拟器中的气象、电台、CW、SSTV、FMO 数据为确定性演示桩。

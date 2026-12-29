@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef ESP_PLATFORM
+#include "esp_err.h"
+#else
+#include "esp_gsp.h"
+#endif
+#include "ham_fmo.h"
+#include "ham_sat_catalog.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    bool configured;
+    bool connected;
+    char ssid[33];
+    char ip[16];
+    int rssi;
+    bool time_valid;
+} app_media_network_t;
+
+typedef struct {
+    bool valid;
+    bool fresh;
+    float temperature_c;
+    float apparent_c;
+    float humidity;
+    float pressure_hpa;
+    float wind_kmh;
+    float wind_dir_deg;
+    int weather_code;
+    char condition[20];
+    int64_t updated_unix;
+} app_media_weather_t;
+
+typedef struct {
+    bool active;
+    bool paused;
+    bool loading;
+    bool error;
+    int volume;
+    char title[64];
+    char message[128];
+} app_media_radio_t;
+
+typedef struct {
+    bool listening;
+    bool playing_tone;
+    int tone_hz;
+    int wpm;
+    float input_level;
+    char decoded[192];
+    char status[96];
+} app_media_cw_t;
+
+typedef struct {
+    bool valid;
+    double lat;
+    double lon;
+    double alt_m;
+    int satellites;
+    char source[12];
+} app_media_location_t;
+
+typedef struct {
+    bool refreshing;
+    char date[16];
+    char message[64];
+} app_media_ephemeris_t;
+
+typedef struct {
+    bool receiving;
+    bool transmitting;
+    bool has_image;
+    int progress;
+    int decoder_status;
+    char status[96];
+} app_media_sstv_t;
+
+typedef struct {
+    bool configured;
+    bool event_connected;
+    bool station_connected;
+    char host[64];
+    char status[96];
+    ham_fmo_view_t view;
+} app_media_fmo_t;
+
+/** Start Wi-Fi/NTP/weather, media workers, and optional NMEA UART. Call once. */
+esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password);
+
+void app_media_network_get(app_media_network_t *out);
+void app_media_weather_get(app_media_weather_t *out);
+void app_media_weather_refresh(void);
+void app_media_set_weather_location(double lat, double lon, double alt_m);
+void app_media_location_get(app_media_location_t *out);
+void app_media_ephemeris_get(app_media_ephemeris_t *out);
+void app_media_ephemeris_refresh(void);
+size_t app_media_sat_count(void);
+bool app_media_sat_at(size_t index, ham_sat_gp_t *out);
+bool app_media_sat_find(uint32_t norad, ham_sat_gp_t *out);
+size_t app_media_sat_search(const char *query, size_t offset, ham_sat_gp_t *out,
+                            size_t max_results, size_t *total_matches);
+
+/** Queue an online audio stream URL ending in .mp3/.aac/.m4a/.wav, or toggle/stop. */
+bool app_media_radio_play(const char *url, const char *title);
+void app_media_radio_toggle(void);
+void app_media_radio_stop(void);
+void app_media_radio_set_volume(int volume_percent);
+void app_media_radio_get(app_media_radio_t *out);
+
+/** Queue CW tone playback or live microphone decoding; all calls are non-blocking. */
+bool app_media_cw_play(const char *text, int tone_hz, int wpm);
+void app_media_cw_stop_tone(void);
+bool app_media_cw_listen(bool enable, int tone_hz);
+void app_media_cw_clear(void);
+void app_media_cw_get(app_media_cw_t *out);
+
+void app_media_sstv_get(app_media_sstv_t *out);
+bool app_media_sstv_start_rx(void);
+void app_media_sstv_stop_rx(void);
+bool app_media_sstv_start_tx(void);
+void app_media_sstv_stop_tx(void);
+const uint8_t *app_media_sstv_pixels(void);
+
+void app_media_fmo_get(app_media_fmo_t *out);
+void app_media_fmo_set_host(const char *host);
+void app_media_fmo_reconnect(void);
+void app_media_fmo_refresh_station(void);
+
+/** Consume one pending IMU page gesture: -1 left, +1 right, -2 up, +2 down.
+ * Returns false when no gesture is pending. */
+bool app_media_gesture_get(int *direction);
+
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "timeout_seconds": 90,
+  "steps": [
+    {
+      "action": "wait",
+      "frames": 8
+    },
+    {
+      "action": "expect_visible",
+      "name": "pg_home",
+      "visible": true
+    },
+    {
+      "action": "screenshot",
+      "file": "01_home.png"
+    },
+    {
+      "action": "tap",
+      "name": "home_nav_menu"
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "expect_visible",
+      "name": "pg_menu",
+      "visible": true
+    },
+    {
+      "action": "screenshot",
+      "file": "02_menu.png"
+    },
+    {
+      "action": "tap",
+      "name": "menu_radio"
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "tap",
+      "name": "radio_preset0"
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "screenshot",
+      "file": "03_radio.png"
+    },
+    {
+      "action": "tap",
+      "name": "pg_radio_back"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "menu_settings"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "set_lat_up"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "screenshot",
+      "file": "04_settings.png"
+    },
+    {
+      "action": "tap",
+      "name": "pg_settings_back"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "menu_exam"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "screenshot",
+      "file": "05_exam.png"
+    },
+    {
+      "action": "tap",
+      "name": "exam_start_seq"
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "expect_visible",
+      "name": "pg_exam_quiz",
+      "visible": true
+    },
+    {
+      "action": "tap",
+      "name": "quiz_opt0"
+    },
+    {
+      "action": "wait",
+      "frames": 2
+    },
+    {
+      "action": "tap",
+      "name": "quiz_action"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "screenshot",
+      "file": "06_exam_answer.png"
+    },
+    {
+      "action": "tap",
+      "name": "quiz_back"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "pg_exam_back"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "menu_shortwave"
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "tap",
+      "name": "sw_row2"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "screenshot",
+      "file": "07_shortwave.png"
+    },
+    {
+      "action": "tap",
+      "name": "pg_shortwave_back"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "menu_cw"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "cw_listen_btn"
+    },
+    {
+      "action": "wait",
+      "frames": 80
+    },
+    {
+      "action": "screenshot",
+      "file": "08_cw.png"
+    },
+    {
+      "action": "tap",
+      "name": "pg_cw_back"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    }
+  ]
+}

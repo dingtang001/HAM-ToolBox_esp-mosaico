@@ -1,0 +1,36 @@
+menu "HAM Toolbox media and NMEA"
+    config HAM_IMU_GESTURE_ENABLE
+        bool "Use the onboard BMI270 to slide pages on left/right/up/down flings"
+        default y
+        help
+            Samples the BMI270 accelerometer and gyroscope at 40 Hz. A deliberate
+            directional fling queues a page transition with a 900 ms cooldown.
+
+    config HAM_NMEA_UART_ENABLE
+        bool "Read NMEA GNSS sentences from a UART"
+        default n
+        help
+            Enables an optional external NMEA GPS receiver. The configured
+            location remains the fallback until a valid fix is received.
+
+    config HAM_NMEA_UART_PORT
+        int "NMEA UART port (0-2)"
+        range 0 2
+        default 1
+        depends on HAM_NMEA_UART_ENABLE
+
+    config HAM_NMEA_UART_RX_GPIO
+        int "NMEA UART RX GPIO"
+        default 10
+        depends on HAM_NMEA_UART_ENABLE
+
+    config HAM_NMEA_UART_TX_GPIO
+        int "NMEA UART TX GPIO"
+        default 11
+        depends on HAM_NMEA_UART_ENABLE
+
+    config HAM_NMEA_UART_BAUD
+        int "NMEA UART baud rate"
+        default 9600
+        depends on HAM_NMEA_UART_ENABLE
+endmenu

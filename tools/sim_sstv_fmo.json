@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "timeout_seconds": 90,
+  "steps": [
+    {
+      "action": "wait",
+      "frames": 8
+    },
+    {
+      "action": "tap",
+      "name": "home_nav_menu"
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "expect_visible",
+      "name": "pg_menu",
+      "visible": true
+    },
+    {
+      "action": "tap",
+      "name": "menu_sstv"
+    },
+    {
+      "action": "wait",
+      "frames": 4
+    },
+    {
+      "action": "screenshot",
+      "file": "13_sstv_idle.png"
+    },
+    {
+      "action": "tap",
+      "name": "sstv_rx_toggle"
+    },
+    {
+      "action": "wait",
+      "frames": 150
+    },
+    {
+      "action": "screenshot",
+      "file": "14_sstv_received.png"
+    },
+    {
+      "action": "tap",
+      "name": "sstv_tx"
+    },
+    {
+      "action": "wait",
+      "frames": 150
+    },
+    {
+      "action": "screenshot",
+      "file": "15_sstv_tx_done.png"
+    },
+    {
+      "action": "tap",
+      "name": "pg_sstv_back"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "menu_fmo"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "name": "fmo_edit_host"
+    },
+    {
+      "action": "wait",
+      "frames": 3
+    },
+    {
+      "action": "tap",
+      "x": 296,
+      "y": 410
+    },
+    {
+      "action": "tap",
+      "x": 128,
+      "y": 177
+    },
+    {
+      "action": "tap",
+      "x": 361,
+      "y": 450
+    },
+    {
+      "action": "wait",
+      "frames": 150
+    },
+    {
+      "action": "screenshot",
+      "file": "16_fmo_monitor.png"
+    }
+  ]
+}

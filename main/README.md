@@ -1,21 +1,12 @@
 # main: device composition root
 
-Initializes platform services, starts Recovery, reads shared Wi-Fi configuration,
-loads the UI bundle, prepares the display, starts GSP and attaches the application
-controller, in that order. It contains no input handling, animation or drawing
-rules and exports no headers.
+app_main() initializes NVS and Recovery, reads Vibe Mode shared Wi-Fi credentials,
+starts app_media with a RAM-only credential copy, opens the GSP bundle, attaches
+the embedded FreeType font, initializes CO5300/CST9217, starts GSP and screen
+mirroring, then creates app_ham.
 
-Private dependencies: `app_config`, `app_display`, `app_hello`, Iris, Recovery,
-bundle loading, screen mirroring, Mbed TLS, NVS and logging. Shared product/platform
-components retain their names. Central dependency pins/overrides live in
-`idf_component.yml`.
-
-ESP-IDF invokes `app_main()` once in task context; it takes no parameters and
-returns after startup. Its private composition context retains only owned opaque
-handles; UI/controller lifetime extends until reboot. The shared configuration
-example logs availability only, clears its temporary credential snapshot, and
-continues UI startup on missing or invalid configuration. It does not start Wi-Fi.
-See [`app_config`](../components/app_config/README.md) for the read contract.
-Bundle or display initialization failure leaves Recovery reachable;
-other unrecoverable initialization errors use ESP-IDF's error-check policy.
-Build/run the project through the workspace launcher described in the root README.
+The composition root contains no page, input, animation or drawing rules and
+exports no headers. Private dependencies include app_config, app_display,
+app_ham, app_media, Iris, Recovery, Mbed TLS, NVS and logging. Missing Wi-Fi
+keeps the UI and Recovery available; bundle/display failure returns with Recovery
+RPC active. The controller lives until reboot.

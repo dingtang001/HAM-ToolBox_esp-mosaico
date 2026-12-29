@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "timeout_seconds": 30,
+  "steps": [
+    {"action": "wait", "frames": 8},
+    {"action": "tap", "name": "home_nav_menu"},
+    {"action": "wait", "frames": 4},
+    {"action": "expect_visible", "name": "pg_menu", "visible": true},
+    {"action": "tap", "name": "gesture_next"},
+    {"action": "wait", "frames": 6},
+    {"action": "screenshot", "file": "gesture_mid.png"},
+    {"action": "wait", "frames": 14},
+    {"action": "expect_visible", "name": "pg_radio", "visible": true},
+    {"action": "expect_visible", "name": "pg_menu", "visible": false},
+    {"action": "screenshot", "file": "gesture_radio.png"},
+    {"action": "tap", "name": "pg_radio_back"},
+    {"action": "wait", "frames": 3},
+    {"action": "tap", "name": "gesture_prev"},
+    {"action": "wait", "frames": 24},
+    {"action": "expect_visible", "name": "pg_home", "visible": true},
+    {"action": "expect_visible", "name": "pg_menu", "visible": false},
+    {"action": "screenshot", "file": "gesture_home.png"}
+  ]
+}
