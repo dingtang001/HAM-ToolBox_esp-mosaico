@@ -3,8 +3,8 @@
   "timeout_seconds": 90,
   "steps": [
     {"action":"wait","frames":6},
-    {"action":"tap","name":"home_nav_menu"},
-    {"action":"wait","frames":4},
+    {"action":"drag","x1":400,"y1":240,"x2":80,"y2":240},
+    {"action":"wait","frames":60},
     {"action":"tap","name":"menu_sat"},
     {"action":"wait","frames":20},
     {"action":"expect_visible","name":"pg_sat","visible":true},

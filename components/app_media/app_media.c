@@ -80,6 +80,7 @@ typedef enum {
     MEDIA_CMD_SSTV_TX_START,
     MEDIA_CMD_SSTV_STOP,
     MEDIA_CMD_SSTV_CAMERA_CAPTURE,
+    MEDIA_CMD_SSTV_REPLAY,
     MEDIA_CMD_FMO_RECONNECT,
     MEDIA_CMD_FMO_REFRESH_STATION,
     MEDIA_CMD_FMO_LOG_PAGE,
@@ -156,9 +157,14 @@ typedef struct {
     bool wifi_started;
     bool web_started;
     httpd_handle_t web_server;
-    bool cnr_proxy_started;
-    httpd_handle_t cnr_proxy_server;
-    atomic_uint cnr_proxy_generation;
+    atomic_uint radio_stream_generation;
+    uint8_t *hls_segment;
+    size_t hls_segment_size;
+    size_t hls_segment_pos;
+    uint32_t hls_last_id;
+    bool hls_first;
+    char hls_playlist_url[256];
+    char hls_base_url[256];
     char ap_ssid[33];
     atomic_uint settings_version;
     bool sntp_started;
@@ -171,6 +177,8 @@ typedef struct {
     atomic_bool sstv_stop;
     atomic_bool sstv_task_running;
     bool sstv_rx_from_waiting;
+    FILE *sstv_record_file;
+    uint32_t sstv_record_samples;
 
     app_media_fmo_t fmo;
     esp_websocket_client_handle_t fmo_event_ws;
@@ -644,7 +652,7 @@ static void weather_refresh_now(void)
 #include "media_sat.inc"
 #include "media_fmo.inc"
 #include "media_web.inc"
-#include "media_cnr_proxy.inc"
+#include "media_hls.inc"
 
 static void network_worker(void *arg)
 {
@@ -765,7 +773,7 @@ static int radio_event_cb(esp_asp_event_pkt_t *packet, void *ctx)
 
 static void radio_destroy_player(void)
 {
-    atomic_fetch_add(&s_media.cnr_proxy_generation, 1);
+    atomic_fetch_add(&s_media.radio_stream_generation, 1);
     s_media.radio_destroying = true;
     if (s_media.player) {
         esp_asp_state_t state = ESP_ASP_STATE_NONE;
@@ -801,7 +809,18 @@ static bool radio_start_now(const char *url, const char *title)
     s_media.radio.paused = false;
     s_media.radio.error = false;
     unlock_media();
+    const bool hls = strstr(url, ".m3u8") != NULL;
+    if (hls && !radio_hls_prepare(url)) {
+        lock_media();
+        s_media.radio.active = false;
+        s_media.radio.loading = false;
+        s_media.radio.error = true;
+        copy_text(s_media.radio.message, sizeof(s_media.radio.message), "HLS 电台初始化失败");
+        unlock_media();
+        return false;
+    }
     esp_asp_cfg_t config = {
+        .in = {.cb = hls ? radio_stream_read_cb : NULL, .user_ctx = &s_media},
         .out = {.cb = radio_output_cb, .user_ctx = &s_media},
         .task_prio = 5,
         .task_stack = 8192,
@@ -813,7 +832,8 @@ static bool radio_start_now(const char *url, const char *title)
         err = esp_audio_simple_player_set_event(s_media.player, radio_event_cb, &s_media);
     }
     if (err == ESP_GMF_ERR_OK) {
-        err = esp_audio_simple_player_run(s_media.player, url, NULL);
+        err = esp_audio_simple_player_run(s_media.player,
+                                          hls ? "raw://radio/stream.ts" : url, NULL);
     }
     if (err != ESP_GMF_ERR_OK) {
         ESP_LOGW(TAG, "radio start failed: %d", (int)err);
@@ -1117,6 +1137,9 @@ static void handle_command(media_cmd_t *cmd)
         sstv_wait_stopped();
         (void)sstv_capture_camera();
         break;
+    case MEDIA_CMD_SSTV_REPLAY:
+        media_sstv_start_replay();
+        break;
     case MEDIA_CMD_FMO_RECONNECT:
         fmo_restart_clients();
         break;
@@ -1285,7 +1308,7 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     atomic_init(&s_media.sstv_task_running, false);
     atomic_init(&s_media.imu_gesture, 0);
     atomic_init(&s_media.settings_version, 0);
-    atomic_init(&s_media.cnr_proxy_generation, 0);
+    atomic_init(&s_media.radio_stream_generation, 0);
     atomic_init(&s_media.brightness_target, 60);
     atomic_init(&s_media.brightness_applied, 60);
     atomic_init(&s_media.brightness_manual, false);
@@ -1304,7 +1327,7 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     if (!s_media.sstv_decoder) s_media.sstv_decoder = calloc(1, sizeof(*s_media.sstv_decoder));
     if (!s_media.sstv_encoder) s_media.sstv_encoder = calloc(1, sizeof(*s_media.sstv_encoder));
     if (!s_media.sstv_camera_image) s_media.sstv_camera_image = calloc(1, SSTV_BYTES);
-    copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "等待操作");
+    copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "Robot36 · 等待操作");
     fmo_load_saved_host();
     (void)load_sat_catalog();
     s_media.active = true;
@@ -1326,7 +1349,6 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     mbedtls_platform_zeroize(selected_ssid, sizeof(selected_ssid));
     if (s_media.wifi_started) {
         (void)web_server_start();
-        cnr_proxy_server_start();
         if (xTaskCreate(network_worker, "ham_network", 8192, NULL, 3, &s_media.network_worker) != pdPASS) {
             ESP_LOGW(TAG, "network worker allocation failed; UI remains available");
         }

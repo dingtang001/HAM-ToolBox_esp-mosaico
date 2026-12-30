@@ -1,6 +1,100 @@
 /* Included by app_media.c: Robot36 receive/transmit over the ES8311 codec. */
 #define SSTV_AUDIO_RATE 8000
 #define SSTV_TOTAL_SAMPLES (SSTV_TX_HEADER_SAMPLES + 240u * SSTV_TX_LINE_SAMPLES + 800u)
+#define SSTV_RECORD_PATH "/nand/ham_toolbox/sstv_last.wav"
+#define SSTV_RECORD_MAX_SECONDS 120u
+#define SSTV_RECORD_MAX_SAMPLES (SSTV_AUDIO_RATE * SSTV_RECORD_MAX_SECONDS)
+
+static void sstv_le16(uint8_t *out, uint16_t value)
+{
+    out[0] = (uint8_t)(value & 0xffu);
+    out[1] = (uint8_t)(value >> 8);
+}
+
+static void sstv_le32(uint8_t *out, uint32_t value)
+{
+    out[0] = (uint8_t)(value & 0xffu);
+    out[1] = (uint8_t)((value >> 8) & 0xffu);
+    out[2] = (uint8_t)((value >> 16) & 0xffu);
+    out[3] = (uint8_t)((value >> 24) & 0xffu);
+}
+
+static uint32_t sstv_read_le32(const uint8_t *in)
+{
+    return (uint32_t)in[0] | ((uint32_t)in[1] << 8) |
+           ((uint32_t)in[2] << 16) | ((uint32_t)in[3] << 24);
+}
+
+static void sstv_wav_header(uint8_t header[44], uint32_t data_bytes)
+{
+    memcpy(header, "RIFF", 4);
+    sstv_le32(header + 4, 36u + data_bytes);
+    memcpy(header + 8, "WAVE", 4);
+    memcpy(header + 12, "fmt ", 4);
+    sstv_le32(header + 16, 16u);
+    sstv_le16(header + 20, 1u);
+    sstv_le16(header + 22, 1u);
+    sstv_le32(header + 24, SSTV_AUDIO_RATE);
+    sstv_le32(header + 28, SSTV_AUDIO_RATE * 2u);
+    sstv_le16(header + 32, 2u);
+    sstv_le16(header + 34, 16u);
+    memcpy(header + 36, "data", 4);
+    sstv_le32(header + 40, data_bytes);
+}
+
+static void sstv_record_open(void)
+{
+    s_media.sstv_record_file = NULL;
+    s_media.sstv_record_samples = 0;
+    if (mosaico_nand_storage_mount(NULL) != ESP_OK) return;
+    FILE *file = fopen(SSTV_RECORD_PATH, "wb");
+    if (!file) return;
+    uint8_t header[44];
+    sstv_wav_header(header, 0);
+    if (fwrite(header, 1, sizeof(header), file) != sizeof(header)) {
+        fclose(file);
+        return;
+    }
+    s_media.sstv_record_file = file;
+    lock_media();
+    s_media.sstv.recording = true;
+    s_media.sstv.has_recording = false;
+    s_media.sstv.recording_ms = 0;
+    unlock_media();
+}
+
+static void sstv_record_append(const int16_t *pcm, size_t samples)
+{
+    if (!s_media.sstv_record_file || !pcm || samples == 0 ||
+            s_media.sstv_record_samples >= SSTV_RECORD_MAX_SAMPLES) return;
+    uint32_t remaining = SSTV_RECORD_MAX_SAMPLES - s_media.sstv_record_samples;
+    if (samples > remaining) samples = remaining;
+    const size_t written = fwrite(pcm, sizeof(int16_t), samples, s_media.sstv_record_file);
+    s_media.sstv_record_samples += (uint32_t)written;
+    const uint32_t ms = (uint32_t)((uint64_t)s_media.sstv_record_samples * 1000u / SSTV_AUDIO_RATE);
+    s_media.sstv.recording_ms = ms;
+}
+
+static bool sstv_record_close(void)
+{
+    FILE *file = s_media.sstv_record_file;
+    const uint32_t bytes = s_media.sstv_record_samples * sizeof(int16_t);
+    s_media.sstv_record_file = NULL;
+    if (!file) return false;
+    uint8_t header[44];
+    sstv_wav_header(header, bytes);
+    (void)fseek(file, 0, SEEK_SET);
+    (void)fwrite(header, 1, sizeof(header), file);
+    (void)fclose(file);
+    if (bytes > 0) (void)mosaico_nand_storage_reclaim();
+    lock_media();
+    s_media.sstv.recording = false;
+    s_media.sstv.has_recording = bytes > 0;
+    s_media.sstv.recording_ms = (uint32_t)((uint64_t)bytes * 1000u /
+                                           (SSTV_AUDIO_RATE * sizeof(int16_t)));
+    unlock_media();
+    return bytes > 0;
+}
 
 static uint16_t sstv_rgb565(int r, int g, int b)
 {
@@ -88,23 +182,31 @@ static void sstv_rx_task(void *arg)
     s_media.sstv.progress = 0;
     s_media.sstv.decoder_status = opened ? SSTV_WAITING : SSTV_INTERRUPTED;
     unlock_media();
+    if (opened) sstv_record_open();
     while (opened && !atomic_load(&s_media.sstv_stop)) {
         int got;
         lock_media();
         got = esp_codec_dev_read(s_media.microphone, s_media.audio_buf,
                                  MIC_CHUNK_SAMPLES * sizeof(int16_t));
+        if (got > 0) sstv_record_append(s_media.audio_buf, (size_t)got / sizeof(int16_t));
         sstv_decoder_feed(s_media.sstv_decoder, s_media.audio_buf, MIC_CHUNK_SAMPLES);
         const sstv_status_t status = s_media.sstv_decoder->status;
         s_media.sstv.decoder_status = (int)status;
         s_media.sstv.has_image = status == SSTV_COMPLETE;
         if (status == SSTV_WAITING) {
-            copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "等待 Robot36 VIS 信号…");
+            copy_text(s_media.sstv.status, sizeof(s_media.sstv.status),
+                      s_media.sstv_record_file ? "等待 VIS · 录音中" : "等待 Robot36 VIS 信号…");
             s_media.sstv.progress = 0;
         } else if (status == SSTV_RECEIVING) {
             const unsigned lines = s_media.sstv_decoder->lines;
             s_media.sstv.progress = lines > 240 ? 99 : (int)(lines * 100 / 240);
-            snprintf(s_media.sstv.status, sizeof(s_media.sstv.status),
-                     "正在接收 Robot36：%u / 240 行", lines > 240 ? 240u : lines);
+            if (s_media.sstv_record_file) {
+                snprintf(s_media.sstv.status, sizeof(s_media.sstv.status),
+                         "接收 %u/240 · 录音中", lines > 240 ? 240u : lines);
+            } else {
+                snprintf(s_media.sstv.status, sizeof(s_media.sstv.status),
+                         "正在接收 Robot36：%u / 240 行", lines > 240 ? 240u : lines);
+            }
         } else if (status == SSTV_COMPLETE) {
             s_media.sstv.progress = 100;
             s_media.sstv.receiving = false;
@@ -116,15 +218,101 @@ static void sstv_rx_task(void *arg)
         if (got <= 0) vTaskDelay(pdMS_TO_TICKS(10));
         if (s_media.sstv.decoder_status == SSTV_COMPLETE) break;
     }
+    const bool recorded = sstv_record_close();
     lock_media();
     close_input_locked();
     const bool complete = s_media.sstv.decoder_status == SSTV_COMPLETE;
     if (!complete) {
         sstv_decoder_break(s_media.sstv_decoder);
         s_media.sstv.decoder_status = SSTV_INTERRUPTED;
-        copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "接收已停止");
+        copy_text(s_media.sstv.status, sizeof(s_media.sstv.status),
+                  recorded ? "接收已停止 · 录音已保存" : "接收已停止");
+    } else if (recorded) {
+        copy_text(s_media.sstv.status, sizeof(s_media.sstv.status),
+                  "Robot36 接收完成 · 录音已保存");
     }
     s_media.sstv.receiving = false;
+    unlock_media();
+    atomic_store(&s_media.sstv_task_running, false);
+    s_media.sstv_task = NULL;
+    vTaskDelete(NULL);
+}
+
+static void sstv_replay_task(void *arg)
+{
+    (void)arg;
+    bool complete = false;
+    FILE *file = NULL;
+    uint32_t data_bytes = 0;
+    uint8_t header[44];
+    if (mosaico_nand_storage_mount(NULL) == ESP_OK) file = fopen(SSTV_RECORD_PATH, "rb");
+    if (!file) {
+        lock_media();
+        copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "没有可用录音");
+        unlock_media();
+        goto done;
+    }
+    if (fread(header, 1, sizeof(header), file) != sizeof(header) ||
+            memcmp(header, "RIFF", 4) != 0 || memcmp(header + 8, "WAVE", 4) != 0 ||
+            memcmp(header + 36, "data", 4) != 0) {
+        fclose(file);
+        lock_media();
+        copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "录音文件格式无效");
+        unlock_media();
+        goto done;
+    }
+    data_bytes = sstv_read_le32(header + 40);
+    sstv_decoder_init(s_media.sstv_decoder);
+    lock_media();
+    s_media.sstv.receiving = false;
+    s_media.sstv.transmitting = false;
+    s_media.sstv.has_image = false;
+    s_media.sstv.camera_source = false;
+    s_media.sstv.progress = 0;
+    s_media.sstv.decoder_status = SSTV_WAITING;
+    copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "录音重解码中…");
+    unlock_media();
+    uint32_t processed = 0;
+    while (!atomic_load(&s_media.sstv_stop)) {
+        const size_t samples = fread(s_media.audio_buf, sizeof(int16_t), MIC_CHUNK_SAMPLES, file);
+        if (samples == 0) break;
+        sstv_decoder_feed(s_media.sstv_decoder, s_media.audio_buf, samples);
+        processed += (uint32_t)(samples * sizeof(int16_t));
+        lock_media();
+        const sstv_status_t status = s_media.sstv_decoder->status;
+        s_media.sstv.decoder_status = (int)status;
+        s_media.sstv.progress = data_bytes
+                                    ? (int)((uint64_t)processed * 100u / data_bytes)
+                                    : 0;
+        if (s_media.sstv.progress > 100) s_media.sstv.progress = 100;
+        if (status == SSTV_COMPLETE) {
+            s_media.sstv.progress = 100;
+            s_media.sstv.has_image = true;
+            s_media.sstv.camera_source = false;
+            copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "录音重解码完成");
+            complete = true;
+            unlock_media();
+            break;
+        }
+        snprintf(s_media.sstv.status, sizeof(s_media.sstv.status),
+                 "录音重解码：%d%%", s_media.sstv.progress);
+        unlock_media();
+    }
+    fclose(file);
+    if (!complete) {
+        lock_media();
+        sstv_decoder_break(s_media.sstv_decoder);
+        s_media.sstv.decoder_status = SSTV_INTERRUPTED;
+        copy_text(s_media.sstv.status, sizeof(s_media.sstv.status),
+                  atomic_load(&s_media.sstv_stop) ? "录音重解码已停止"
+                                                  : "录音中未识别出 Robot36");
+        unlock_media();
+    }
+done:
+    lock_media();
+    s_media.sstv.receiving = false;
+    s_media.sstv.transmitting = false;
+    s_media.sstv.recording = false;
     unlock_media();
     atomic_store(&s_media.sstv_task_running, false);
     s_media.sstv_task = NULL;
@@ -317,6 +505,21 @@ static void media_sstv_start_tx(void)
     }
 }
 
+static void media_sstv_start_replay(void)
+{
+    sstv_wait_stopped();
+    stop_cw_task();
+    radio_destroy_player();
+    atomic_store(&s_media.sstv_stop, false);
+    atomic_store(&s_media.sstv_task_running, true);
+    if (xTaskCreate(sstv_replay_task, "sstv_replay", 8192, NULL, 4,
+                    &s_media.sstv_task) != pdPASS) {
+        s_media.sstv_task = NULL;
+        atomic_store(&s_media.sstv_task_running, false);
+        sstv_set_status("录音重解码任务创建失败", false, false, 0);
+    }
+}
+
 static void media_sstv_stop(void)
 {
     atomic_store(&s_media.sstv_stop, true);
@@ -370,5 +573,11 @@ const uint8_t *app_media_sstv_active_pixels(void)
 bool app_media_sstv_camera_capture(void)
 {
     media_cmd_t *cmd = new_command(MEDIA_CMD_SSTV_CAMERA_CAPTURE);
+    return cmd && post_command(cmd) == ESP_OK;
+}
+
+bool app_media_sstv_replay(void)
+{
+    media_cmd_t *cmd = new_command(MEDIA_CMD_SSTV_REPLAY);
     return cmd && post_command(cmd) == ESP_OK;
 }

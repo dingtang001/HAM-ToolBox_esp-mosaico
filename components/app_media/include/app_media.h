@@ -81,11 +81,14 @@ typedef struct {
     bool receiving;
     bool transmitting;
     bool has_image;
+    bool recording;
+    bool has_recording;
     bool camera_available;
     bool camera_ready;
     bool camera_source;
     int progress;
     int decoder_status;
+    uint32_t recording_ms;
     char status[96];
 } app_media_sstv_t;
 
@@ -145,6 +148,7 @@ void app_media_sstv_stop_tx(void);
 const uint8_t *app_media_sstv_pixels(void);
 const uint8_t *app_media_sstv_active_pixels(void);
 bool app_media_sstv_camera_capture(void);
+bool app_media_sstv_replay(void);
 
 void app_media_fmo_get(app_media_fmo_t *out);
 void app_media_fmo_set_host(const char *host);

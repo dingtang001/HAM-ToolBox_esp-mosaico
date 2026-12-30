@@ -168,6 +168,7 @@ struct app_ham {
     char fmo_notice[96];
     int pending_volume_steps, pending_brightness_steps, pending_fmo_page_delta;
     int pending_sat_page_delta;
+    int pending_nav_swipe;
     bool touch_down, touch_swipe_handled;
     int32_t touch_start_x, touch_start_y;
     char cw_text[160], cw_code[1024];
@@ -204,9 +205,9 @@ typedef struct {
 } radio_station_t;
 
 static const radio_station_t s_cnr_presets[3] = {
-    {"中国之声", "http://127.0.0.1:18081/cnr1.ts"},
-    {"经济之声", "http://127.0.0.1:18081/cnr2.ts"},
-    {"音乐之声", "http://127.0.0.1:18081/cnr3.ts"},
+    {"中国之声", "http://ngcdn001.cnr.cn/live/zgzs/index.m3u8"},
+    {"经济之声", "http://ngcdn002.cnr.cn/live/jjzs/index.m3u8"},
+    {"音乐之声", "http://ngcdn003.cnr.cn/live/yyzs/index.m3u8"},
 };
 
 static const radio_station_t s_city_presets[4][3] = {
@@ -461,7 +462,7 @@ static void host_sim_init(struct app_ham *s)
     s->sim_cw.wpm = s->settings.wpm;
     copy_text(s->sim_cw.status, sizeof(s->sim_cw.status), "未开始");
     s->sim_sstv.decoder_status = SSTV_WAITING;
-    copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "等待操作");
+    copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "Robot36 · 等待操作");
     copy_text(s->sim_fmo.status, sizeof(s->sim_fmo.status), "请填写 FMO 主机地址");
     host_make_sstv_pattern(s->sim_sstv_image);
 }
@@ -484,14 +485,18 @@ static void host_sim_tick(struct app_ham *s)
     if (s->sim_sstv.receiving) {
         const int progress = (int)(++s->sim_sstv_ticks * 25);
         s->sim_sstv.progress = progress > 100 ? 100 : progress;
+        s->sim_sstv.recording = true;
+        s->sim_sstv.recording_ms = (uint32_t)(s->sim_sstv.progress * 370u);
         if (progress >= 100) {
             s->sim_sstv.receiving = false;
             s->sim_sstv.has_image = true;
+            s->sim_sstv.recording = false;
+            s->sim_sstv.has_recording = true;
             s->sim_sstv.decoder_status = SSTV_COMPLETE;
-            copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "Robot36 接收完成");
+            copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "Robot36 接收完成 · 录音已保存");
         } else {
             s->sim_sstv.decoder_status = SSTV_RECEIVING;
-            snprintf(s->sim_sstv.status, sizeof(s->sim_sstv.status), "正在接收 Robot36：%d%%", s->sim_sstv.progress);
+            snprintf(s->sim_sstv.status, sizeof(s->sim_sstv.status), "接收 %d%% · 录音中", s->sim_sstv.progress);
         }
     } else if (s->sim_sstv.transmitting) {
         const int progress = (int)(++s->sim_sstv_ticks * 25);
@@ -697,10 +702,14 @@ static void svc_sstv_rx(struct app_ham *s, bool enable)
 #else
     if (enable) {
         s->sim_sstv.receiving = true; s->sim_sstv.transmitting = false; s->sim_sstv.progress = 0;
+        s->sim_sstv.recording = true; s->sim_sstv.has_recording = false;
+        s->sim_sstv.recording_ms = 0;
         s->sim_sstv_ticks = 0;
         copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "模拟接收 Robot36…");
     } else {
         s->sim_sstv.receiving = false;
+        s->sim_sstv.recording = false;
+        s->sim_sstv.has_recording = true;
         copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "接收已停止");
     }
 #endif
@@ -719,6 +728,23 @@ static void svc_sstv_tx(struct app_ham *s, bool enable)
         s->sim_sstv.transmitting = false;
         copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "发射已停止");
     }
+#endif
+}
+static bool svc_sstv_replay(struct app_ham *s)
+{
+#ifdef ESP_PLATFORM
+    (void)s;
+    return app_media_sstv_replay();
+#else
+    if (!s->sim_sstv.has_recording) {
+        copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "没有可用录音");
+        return false;
+    }
+    s->sim_sstv.has_image = true;
+    s->sim_sstv.camera_source = false;
+    s->sim_sstv.progress = 100;
+    copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "模拟录音重解码完成");
+    return true;
 #endif
 }
 static const uint8_t *svc_sstv_pixels(struct app_ham *s)
@@ -1554,11 +1580,6 @@ static void refresh_cw(struct app_ham *s)
                     cw.decoded[0] ? cw.decoded : "等待接收 CW 信号…");
     set_text_cached(s, gsp_ham_toolbox_cw_listen_btn_set_text,
                     cw.listening ? "停止收听" : "开始收听");
-    char buffer[180];
-    snprintf(buffer, sizeof(buffer), "%s\n交互键 左=点 右=划 · %d WPM · %d Hz",
-             s->cw_notice[0] ? s->cw_notice : "点击输入框用九宫格编辑，下方按呼号生成常用模板。",
-             s->settings.wpm, s->settings.tone_hz);
-    set_text_cached(s, gsp_ham_toolbox_cw_hint_set_text, buffer);
 }
 
 static void sat_project(double lat_deg, double lon_deg, double radius,
@@ -2042,13 +2063,8 @@ static void refresh_sstv(struct app_ham *s)
                     st.receiving ? "停止接收" : "开始接收");
     set_text_cached(s, gsp_ham_toolbox_sstv_camera_set_text,
                     st.camera_ready ? "重新取图" : "摄像头取图");
-    const char *source = (st.camera_ready && st.camera_source)
-                             ? "摄像头画面"
-                             : (st.has_image ? "最近一次接收图" : "内置 CQ 测试图案");
-    char buffer[190];
-    snprintf(buffer, sizeof(buffer),
-             "接收：麦克风 8kHz · Robot36。\n发射：%s；摄像头位于左侧插槽。", source);
-    set_text_cached(s, gsp_ham_toolbox_sstv_info_set_text, buffer);
+    set_text_cached(s, gsp_ham_toolbox_sstv_replay_set_text,
+                    st.has_recording ? "重解录音" : "无录音");
     remember_error(s, gsp_ham_toolbox_sstv_canvas_canvas_invalidate(s->ui));
 }
 
@@ -2617,6 +2633,25 @@ static void start_gesture_transition(struct app_ham *s, int direction)
     if (!s->transition_timer) settle_page_transition(s);
 }
 
+static void start_direct_transition(struct app_ham *s, unsigned target_page, int32_t dx)
+{
+    if (s->transitioning || target_page >= PG_COUNT || target_page == s->page) return;
+    const unsigned from = s->page;
+    remember_error(s, s_page_vis[target_page](s->ui, true));
+    remember_error(s, esp_gsp_component_set_position(s->ui, s_page_keys[from], 0, 0));
+    remember_error(s, esp_gsp_component_set_position(s->ui, s_page_keys[target_page], -dx, 0));
+    s->transition_from = from;
+    s->transition_to = target_page;
+    s->transition_dx = dx;
+    s->transition_dy = 0;
+    s->transition_step = 0;
+    s->transitioning = true;
+    s->page = target_page;
+    refresh_page(s, target_page);
+    s->transition_timer = esp_gsp_timer_create(s->ui, TRANSITION_STEP_MS, transition_done, s);
+    if (!s->transition_timer) settle_page_transition(s);
+}
+
 bool app_ham_inject_gesture(app_ham_handle_t handle, int direction)
 {
     if (!handle || direction < -2 || direction > 2 || direction == 0) return false;
@@ -2624,7 +2659,6 @@ bool app_ham_inject_gesture(app_ham_handle_t handle, int direction)
     return true;
 }
 
-#ifdef ESP_PLATFORM
 static void on_pointer(esp_gsp_handle_t ui, int32_t x, int32_t y, bool pressed, void *ctx)
 {
     (void)ui;
@@ -2645,6 +2679,11 @@ static void on_pointer(esp_gsp_handle_t ui, int32_t x, int32_t y, bool pressed, 
     if (s->touch_swipe_handled) return;
     const int32_t dx = x - s->touch_start_x;
     const int32_t dy = y - s->touch_start_y;
+    if (abs((int)dx) >= 52 && abs((int)dx) * 10 >= abs((int)dy) * 13) {
+        s->pending_nav_swipe = dx < 0 ? 1 : -1;
+        s->touch_swipe_handled = true;
+        return;
+    }
     if (abs((int)dy) < 46 || abs((int)dy) * 10 < abs((int)dx) * 13) return;
     const bool fmo_page = s->page == PG_FMO || s->page == PG_FMO_SERVERS || s->page == PG_FMO_LOGS;
     const bool sat_page = s->page == PG_SAT || s->page == PG_SAT_LIST;
@@ -2663,7 +2702,6 @@ static void on_pointer(esp_gsp_handle_t ui, int32_t x, int32_t y, bool pressed, 
     }
     s->touch_swipe_handled = true;
 }
-#endif
 
 static void tick(esp_gsp_handle_t ui, void *ctx)
 {
@@ -2744,6 +2782,17 @@ static void tick(esp_gsp_handle_t ui, void *ctx)
         else if (s->page == PG_SAT_LIST && delta > 0) show_page(s, PG_SAT);
     }
 #endif
+    if (s->pending_nav_swipe) {
+        const int swipe = s->pending_nav_swipe;
+        s->pending_nav_swipe = 0;
+        if (swipe > 0) {
+            if (s->page == PG_HOME) start_direct_transition(s, PG_MENU, -480);
+        } else if (s->page == PG_MENU) {
+            start_direct_transition(s, PG_HOME, 480);
+        } else if (s->page != PG_HOME) {
+            start_direct_transition(s, PG_MENU, 480);
+        }
+    }
     if (s->pending_gesture && !s->transitioning) {
         const int direction = s->pending_gesture;
         s->pending_gesture = 0;
@@ -3089,6 +3138,8 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status),
                   "摄像头画面已就绪，可发射 SSTV");
 #endif
+    } else if (gsp_ham_toolbox_event_is_sstv_replay(event)) {
+        (void)svc_sstv_replay(s);
     } else if (gsp_ham_toolbox_event_is_fmo_page(event)) {
         if (arg == 0) show_page(s, PG_FMO_SERVERS);
         else if (arg == 2) show_page(s, PG_FMO_LOGS);
@@ -3262,8 +3313,8 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
         free(s);
         return err;
     }
-#ifdef ESP_PLATFORM
     (void)esp_gsp_set_pointer_observer(ui, on_pointer, s);
+#ifdef ESP_PLATFORM
     ESP_LOGI(TAG, "HAM Toolbox UI ready: sat catalog=%u, exam A=%u", 
              (unsigned)svc_sat_count(s), (unsigned)ham_exam_count(HAM_EXAM_A));
 #endif
