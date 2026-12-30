@@ -20,7 +20,9 @@
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
+#include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_sntp.h"
 #include "esp_timer.h"
@@ -37,6 +39,7 @@
 #include "ham_sat_catalog.h"
 #include "ham_util.h"
 #include "mosaico_nand_storage.h"
+#include "mbedtls/platform_util.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 #include "sstv_decoder.h"
@@ -99,6 +102,8 @@ typedef struct {
 #if CONFIG_HAM_IMU_GESTURE_ENABLE
     TaskHandle_t imu_task;
 #endif
+    TaskHandle_t interact_task;
+    QueueHandle_t cw_key_events;
 
     app_media_network_t network;
     app_media_weather_t weather;
@@ -137,6 +142,10 @@ typedef struct {
     char ephem_date[16];
     char ephem_message[64];
     bool wifi_started;
+    bool web_started;
+    httpd_handle_t web_server;
+    char ap_ssid[33];
+    atomic_uint settings_version;
     bool sntp_started;
     bool active;
 
@@ -285,6 +294,80 @@ static bool open_input_locked(int sample_rate)
 
 /* ------------------------------------------------------------- Network */
 
+#define HAM_AP_PASSWORD "hamtoolbox"
+
+static bool wifi_password_valid(const char *password)
+{
+    if (!password) return false;
+    const size_t length = strlen(password);
+    if (length == 0) return true;
+    if (length < 8 || length > 64) return false;
+    for (size_t i = 0; i < length; ++i) {
+        const unsigned char c = (unsigned char)password[i];
+        if (length == 64) {
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+                    (c >= 'A' && c <= 'F'))) return false;
+        } else if (c < 0x20 || c > 0x7e) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool wifi_credentials_valid(const char *ssid, const char *password)
+{
+    return ssid && ssid[0] && strlen(ssid) <= 32 && wifi_password_valid(password);
+}
+
+static void network_fill_sta_config(const char *ssid, const char *password,
+                                    wifi_config_t *config)
+{
+    memset(config, 0, sizeof(*config));
+    const size_t ssid_length = strlen(ssid);
+    const size_t password_length = password ? strlen(password) : 0;
+    memcpy(config->sta.ssid, ssid, ssid_length);
+    if (password_length) memcpy(config->sta.password, password, password_length);
+    config->sta.threshold.authmode = password_length ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+    config->sta.pmf_cfg.capable = true;
+    config->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    config->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+}
+
+static bool network_load_saved_wifi(char *ssid, size_t ssid_capacity,
+                                    char *password, size_t password_capacity)
+{
+    if (!ssid || !password || ssid_capacity < 33 || password_capacity < 65) return false;
+    nvs_handle_t nvs;
+    size_t ssid_length = ssid_capacity;
+    size_t password_length = password_capacity;
+    ssid[0] = '\0';
+    password[0] = '\0';
+    esp_err_t err = nvs_open("ham", NVS_READONLY, &nvs);
+    if (err == ESP_OK) {
+        err = nvs_get_str(nvs, "wifi_ssid", ssid, &ssid_length);
+        if (err == ESP_OK) err = nvs_get_str(nvs, "wifi_password", password, &password_length);
+        nvs_close(nvs);
+    }
+    if (err != ESP_OK || !wifi_credentials_valid(ssid, password)) {
+        mbedtls_platform_zeroize(ssid, ssid_capacity);
+        mbedtls_platform_zeroize(password, password_capacity);
+        return false;
+    }
+    return true;
+}
+
+static esp_err_t network_save_wifi(const char *ssid, const char *password)
+{
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open("ham", NVS_READWRITE, &nvs);
+    if (err != ESP_OK) return err;
+    err = nvs_set_str(nvs, "wifi_ssid", ssid);
+    if (err == ESP_OK) err = nvs_set_str(nvs, "wifi_password", password);
+    if (err == ESP_OK) err = nvs_commit(nvs);
+    nvs_close(nvs);
+    return err;
+}
+
 static void network_snapshot_update(void)
 {
     lock_media();
@@ -302,15 +385,23 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 {
     (void)arg;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        (void)esp_wifi_connect();
+        lock_media();
+        const bool configured = s_media.network.configured;
+        unlock_media();
+        if (configured) (void)esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         lock_media();
         s_media.network.connected = false;
         s_media.network.ip[0] = '\0';
         s_media.network.rssi = 0;
+        const bool configured = s_media.network.configured;
         unlock_media();
         xEventGroupClearBits(s_media.events, NET_ONLINE_BIT);
-        (void)esp_wifi_connect();
+        if (configured) (void)esp_wifi_connect();
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_START) {
+        lock_media();
+        s_media.network.ap_active = true;
+        unlock_media();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *event = data;
         lock_media();
@@ -323,44 +414,88 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     }
 }
 
+static esp_err_t network_configure_runtime(const char *ssid, const char *password, bool persist)
+{
+    if (!wifi_credentials_valid(ssid, password)) return ESP_ERR_INVALID_ARG;
+    if (persist) {
+        const esp_err_t saved = network_save_wifi(ssid, password);
+        if (saved != ESP_OK) return saved;
+    }
+    if (!s_media.wifi_started) return ESP_ERR_INVALID_STATE;
+    wifi_config_t config;
+    network_fill_sta_config(ssid, password, &config);
+    const esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &config);
+    mbedtls_platform_zeroize(&config, sizeof(config));
+    if (err != ESP_OK) return err;
+    lock_media();
+    copy_text(s_media.network.ssid, sizeof(s_media.network.ssid), ssid);
+    s_media.network.configured = true;
+    s_media.network.connected = false;
+    s_media.network.ip[0] = '\0';
+    s_media.network.rssi = 0;
+    unlock_media();
+    xEventGroupClearBits(s_media.events, NET_ONLINE_BIT);
+    return ESP_OK;
+}
+
+static void network_kick_reconnect(void)
+{
+    if (!s_media.wifi_started) return;
+    if (esp_wifi_disconnect() != ESP_OK) (void)esp_wifi_connect();
+}
+
 static bool network_init(const char *ssid, const char *password)
 {
-    if (!ssid || !ssid[0] || !password) {
-        return false;
-    }
     if (esp_netif_init() != ESP_OK || esp_event_loop_create_default() != ESP_OK) {
         return false;
     }
-    if (!esp_netif_create_default_wifi_sta()) {
+    if (!esp_netif_create_default_wifi_sta() || !esp_netif_create_default_wifi_ap()) {
         return false;
     }
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     if (esp_wifi_init(&init) != ESP_OK ||
             esp_wifi_set_storage(WIFI_STORAGE_RAM) != ESP_OK ||
-            esp_wifi_set_mode(WIFI_MODE_STA) != ESP_OK) {
+            esp_wifi_set_mode(WIFI_MODE_APSTA) != ESP_OK) {
         return false;
     }
+    uint8_t mac[6] = {0};
+    (void)esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    snprintf(s_media.ap_ssid, sizeof(s_media.ap_ssid), "HAM-Toolbox-%02X%02X",
+             mac[4], mac[5]);
+    wifi_config_t ap = {0};
+    const size_t ap_ssid_length = strlen(s_media.ap_ssid);
+    memcpy(ap.ap.ssid, s_media.ap_ssid, ap_ssid_length);
+    ap.ap.ssid_len = (uint8_t)ap_ssid_length;
+    snprintf((char *)ap.ap.password, sizeof(ap.ap.password), "%s", HAM_AP_PASSWORD);
+    ap.ap.channel = 1;
+    ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    ap.ap.max_connection = 2;
+    const esp_err_t ap_err = esp_wifi_set_config(WIFI_IF_AP, &ap);
+    mbedtls_platform_zeroize(&ap, sizeof(ap));
+    if (ap_err != ESP_OK) return false;
     if (esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event_handler, NULL) != ESP_OK ||
             esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event_handler, NULL) != ESP_OK) {
         return false;
     }
-    wifi_config_t config = {0};
-    snprintf((char *)config.sta.ssid, sizeof(config.sta.ssid), "%s", ssid);
-    snprintf((char *)config.sta.password, sizeof(config.sta.password), "%s", password);
-    config.sta.threshold.authmode = password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
-    if (esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK) {
-        memset(&config, 0, sizeof(config));
-        return false;
+    const bool have_sta = wifi_credentials_valid(ssid, password);
+    if (have_sta) {
+        wifi_config_t config;
+        network_fill_sta_config(ssid, password, &config);
+        const esp_err_t sta_err = esp_wifi_set_config(WIFI_IF_STA, &config);
+        mbedtls_platform_zeroize(&config, sizeof(config));
+        if (sta_err != ESP_OK) return false;
     }
-    memset(&config, 0, sizeof(config));
+    lock_media();
+    if (have_sta) copy_text(s_media.network.ssid, sizeof(s_media.network.ssid), ssid);
+    s_media.network.configured = have_sta;
+    s_media.network.ap_active = true;
+    copy_text(s_media.network.ap_ssid, sizeof(s_media.network.ap_ssid), s_media.ap_ssid);
+    copy_text(s_media.network.ap_ip, sizeof(s_media.network.ap_ip), "192.168.4.1");
+    unlock_media();
     if (esp_wifi_start() != ESP_OK) {
         return false;
     }
     (void)esp_wifi_set_ps(WIFI_PS_NONE);
-    lock_media();
-    copy_text(s_media.network.ssid, sizeof(s_media.network.ssid), ssid);
-    s_media.network.configured = true;
-    unlock_media();
     return true;
 }
 
@@ -489,6 +624,7 @@ static void weather_refresh_now(void)
 
 #include "media_sat.inc"
 #include "media_fmo.inc"
+#include "media_web.inc"
 
 static void network_worker(void *arg)
 {
@@ -846,6 +982,7 @@ static void cw_listen_task(void *arg)
 
 #include "media_sstv.inc"
 #include "media_imu.inc"
+#include "media_cw_keys.inc"
 
 static void handle_command(media_cmd_t *cmd)
 {
@@ -1096,12 +1233,14 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     s_media.commands = xQueueCreate(8, sizeof(media_cmd_t *));
     s_media.events = xEventGroupCreate();
     if (!s_media.lock || !s_media.commands || !s_media.events) return ESP_ERR_NO_MEM;
+    s_media.cw_key_events = xQueueCreate(16, sizeof(uint8_t));
     atomic_init(&s_media.cw_stop, true);
     atomic_init(&s_media.cw_clear, false);
     atomic_init(&s_media.cw_task_running, false);
     atomic_init(&s_media.sstv_stop, true);
     atomic_init(&s_media.sstv_task_running, false);
     atomic_init(&s_media.imu_gesture, 0);
+    atomic_init(&s_media.settings_version, 0);
     s_media.volume = 65;
     s_media.weather_lat = 45.8038;
     s_media.weather_lon = 126.5349;
@@ -1122,8 +1261,20 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
         s_media.active = false;
         return ESP_ERR_NO_MEM;
     }
-    s_media.wifi_started = network_init(wifi_ssid, wifi_password);
+    char selected_ssid[33] = {0};
+    char selected_password[65] = {0};
+    if (!network_load_saved_wifi(selected_ssid, sizeof(selected_ssid),
+                                 selected_password, sizeof(selected_password)) &&
+            wifi_credentials_valid(wifi_ssid, wifi_password)) {
+        copy_text(selected_ssid, sizeof(selected_ssid), wifi_ssid);
+        copy_text(selected_password, sizeof(selected_password), wifi_password);
+    }
+    s_media.wifi_started = network_init(selected_ssid[0] ? selected_ssid : NULL,
+                                        selected_ssid[0] ? selected_password : NULL);
+    mbedtls_platform_zeroize(selected_password, sizeof(selected_password));
+    mbedtls_platform_zeroize(selected_ssid, sizeof(selected_ssid));
     if (s_media.wifi_started) {
+        (void)web_server_start();
         if (xTaskCreate(network_worker, "ham_network", 8192, NULL, 3, &s_media.network_worker) != pdPASS) {
             ESP_LOGW(TAG, "network worker allocation failed; UI remains available");
         }
@@ -1138,9 +1289,29 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
         ESP_LOGW(TAG, "IMU gesture task allocation failed");
     }
 #endif
+    if (s_media.cw_key_events &&
+            xTaskCreate(interact_worker, "cw_keys", 3072, NULL, 4, &s_media.interact_task) != pdPASS) {
+        ESP_LOGW(TAG, "Interaction CW key task allocation failed");
+    }
     ESP_LOGI(TAG, "media service ready (wifi=%d, ephem-day=%d)",
              s_media.wifi_started, s_media.ephem_last_day);
     return ESP_OK;
+}
+
+uint32_t app_media_settings_version(void)
+{
+    return atomic_load(&s_media.settings_version);
+}
+
+bool app_media_cw_key_pop(uint8_t *event)
+{
+    if (!event || !s_media.cw_key_events) return false;
+    return xQueueReceive(s_media.cw_key_events, event, 0) == pdTRUE;
+}
+
+void app_media_cw_key_clear(void)
+{
+    if (s_media.cw_key_events) xQueueReset(s_media.cw_key_events);
 }
 
 void app_media_network_get(app_media_network_t *out)

@@ -19,8 +19,11 @@ extern "C" {
 typedef struct {
     bool configured;
     bool connected;
+    bool ap_active;
     char ssid[33];
     char ip[16];
+    char ap_ssid[33];
+    char ap_ip[16];
     int rssi;
     bool time_valid;
 } app_media_network_t;
@@ -95,6 +98,9 @@ typedef struct {
 /** Start Wi-Fi/NTP/weather, media workers, and optional NMEA UART. Call once. */
 esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password);
 
+/** Increments whenever the LAN configuration page saves tool settings. */
+uint32_t app_media_settings_version(void);
+
 void app_media_network_get(app_media_network_t *out);
 void app_media_weather_get(app_media_weather_t *out);
 void app_media_weather_refresh(void);
@@ -121,6 +127,9 @@ void app_media_cw_stop_tone(void);
 bool app_media_cw_listen(bool enable, int tone_hz);
 void app_media_cw_clear(void);
 void app_media_cw_get(app_media_cw_t *out);
+/** Mechanical interaction keys: 1 = dot (left key), 2 = dash (right key). */
+bool app_media_cw_key_pop(uint8_t *event);
+void app_media_cw_key_clear(void);
 
 void app_media_sstv_get(app_media_sstv_t *out);
 bool app_media_sstv_start_rx(void);

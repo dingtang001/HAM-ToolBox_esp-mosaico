@@ -12,7 +12,7 @@
 | 设置 | 哈尔滨/北京/上海/广州快捷位置、经纬度/海拔/时区步进修改、音量、CW 音调和 WPM；写入 NVS。 |
 | 考试刷题 | 内置 A/B/C 三类 2025 版 CRAC 题库（683 / 1143 / 1282 题），顺序与随机练习、单选/多选、即时判分、进度与正确率持久化。 |
 | 短波传播 | 160m–6m 共 11 个短波频段、频率范围、用途、昼夜传播评级、太阳高度与本地时间 24 小时色带。 |
-| CW 收发 | ASCII/数字/常用标点摩尔斯编码、扬声器自动键发报、麦克风 Goertzel 音调解码、自适应点划时长与 WPM 估计。 |
+| CW 收发 | ASCII/数字/常用标点摩尔斯编码；点击输入框打开 480×480 九宫格键盘（字母/数字切换、连按换字母）；重置清空、确认与呼号常用模板；交互模块左键输入点、右键输入划；扬声器自动键发报、麦克风 Goertzel 音调解码与自适应 WPM。 |
 | 卫星跟踪 | 内置 17,015 颗 active 卫星快照；按名称或 NORAD 编号检索并加入最多 32 颗自定义跟踪列表；实时方位/仰角、天空图与未来 24 小时可见过境。 |
 | SSTV 收发 | Robot36、320×240 RGB565、8 kHz；麦克风接收并显示图像，扬声器发射最近接收图或内置测试图案。 |
 | FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议，显示当前/上次呼号、网格、发话状态、当前站点、QSO 与事件计数。 |
@@ -96,11 +96,21 @@ python mosaico.py project sim --project projects\ham_toolbox --headless --durati
 
 主板没有内置 GNSS。menuconfig 的 HAM Toolbox media and NMEA 中可启用可选 NMEA UART，并配置端口、TX/RX GPIO 与波特率；默认关闭。启用后读取 $GPRMC/$GNRMC/$GPGGA/$GNGGA（9600 baud、8N1），有效定位优先于设置坐标，用于首页、天气、传播和卫星观测点。未定位时自动回退到设置坐标。
 
-Wi‑Fi 凭据来自 Vibe Mode 共享配置，以 RAM-only 方式交给 Wi‑Fi 驱动，不写入本项目 NVS。FMO 主机、位置、题库统计、自定义卫星列表与显示设置保存在 NVS ham 命名空间。
+Wi‑Fi 默认读取 Vibe Mode 共享配置；若通过局域网配置页重新配网，则应用自有覆盖凭据存入 NVS `ham` 命名空间，并仍以 RAM-only 方式交给 Wi‑Fi 驱动。FMO 主机、位置、题库统计、自定义卫星列表与显示设置同样保存在 NVS ham 命名空间。
+
+## 局域网配置页
+
+设备启动 Wi‑Fi APSTA：已配置时连接路由器，同时保留临时热点 `HAM-Toolbox-XXXX`（密码 `hamtoolbox`，地址 `http://192.168.4.1`）。连入路由器后也可直接访问设备局域网 IP（例如 `http://192.168.8.47`）。页面提供：
+
+- Wi‑Fi 扫描、SSID/密码保存并在线重连；网页配网凭据保存在 NVS `ham` 命名空间，作为 Vibe Mode 共享配置的显式覆盖。
+- 位置、海拔、时区、音量、CW 音调/WPM、自定义电台 URL 和 FMO 主机设置；保存后设备界面在 500 ms 内同步生效。
+- 当前网络、热点、校时、星历、天气和 FMO 连接状态。
+
+接口：`GET /`、`GET /api/status`、`POST /api/scan`、`POST /api/wifi`、`POST /api/settings`。
 
 ## 已验证范围
 
 - 固件目标 esp32s31 完整编译通过。
 - 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、题目数量与答案、FMO JSON、17,015 颗目录检索及 ISS 过境计算、短波条件。
 - GSP 原生模拟器四个交互场景通过，覆盖主要页面点击、键盘输入、答题、卫星检索、SSTV、FMO 与滑动动画。
-- 尚无实体设备验收：真实 Wi‑Fi 拓扑、HTTPS 电台流与天气、ES8311 听感、NAND 首次挂载、UART GPS 和 BMI270 轴映射与阈值需上板调整。模拟器中的气象、电台、CW、SSTV、FMO 数据为确定性演示桩。
+- 实体设备已验收：固件正常模式启动、GSP/DMA2D 初始化、GL-MT3600BE 联网、局域网配置页与设置保存、FMO `fmo1.local` 双 WebSocket 连接、BMI270 初始化、NAND 星历挂载，以及右侧交互模块机械键识别（左键 GPIO11 点 / 右键 GPIO10 划）。天气 HTTPS、ES8311 听感、UART GPS 和 SSTV 实机射频链路仍需按使用环境继续验证；模拟器中的气象、电台、CW、SSTV、FMO 数据为确定性演示桩。

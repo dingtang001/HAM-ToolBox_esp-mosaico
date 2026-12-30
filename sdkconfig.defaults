@@ -29,6 +29,9 @@ CONFIG_ESP_IRIS_RPC_RESPONSE_PSRAM=y
 CONFIG_ESP_IRIS_WIRE_BUFFERS_PSRAM=y
 CONFIG_ESP_IRIS_LOG_RING_BYTES=4096
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# Prefer PSRAM for allocations >= 512 B so GSP's DMA2D/font/runtime buffers
+# leave the small internal blocks for locks, task stacks and Wi-Fi DMA.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
 # Mirror chunks are copied into ESP-Iris's wire frame before USB DMA.
 CONFIG_ESP_IRIS_MEDIA_BUFFER_PSRAM=y
 # ESP-Iris assembles a wire frame in its own 4096-byte buffer. CDC can feed
@@ -58,3 +61,14 @@ CONFIG_TINYUSB_CDC_COUNT=2
 
 # HAM Toolbox: shared NAND volume for the daily satellite catalog and SSTV images.
 CONFIG_MOSAICO_NAND_STORAGE_ENABLE=y
+# 2048-byte NAND pages require a matching LittleFS cache.
+CONFIG_LITTLEFS_CACHE_SIZE=2048
+
+# Tune Wi-Fi and the network stack for the small internal heap left by GSP.
+CONFIG_FREERTOS_HZ=1000
+CONFIG_LWIP_TCP_MSS=1024
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=4096
+CONFIG_LWIP_TCP_WND_DEFAULT=4096
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=8

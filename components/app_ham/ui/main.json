@@ -2815,7 +2815,7 @@
    "x": 20,
    "y": 78,
    "w": 440,
-   "h": 146,
+   "h": 208,
    "bg_color": "#11232F",
    "radius": 20,
    "border_color": "#294453",
@@ -2827,29 +2827,38 @@
    "name": "cw_encode_caption",
    "x": 14,
    "y": 8,
-   "w": 410,
-   "h": 24,
-   "text": "发报内容",
-   "font_size": 14,
+   "w": 412,
+   "h": 20,
+   "text": "CW 文本编码（点击输入框）",
+   "font_size": 13,
    "fg_color": "#8EA7B5",
    "text_align": "left",
    "overflow": "ellipsis"
   },
   {
-   "type": "label",
+   "type": "button",
    "parent_name": "cw_encode_card",
    "name": "cw_text",
-   "x": 14,
-   "y": 30,
-   "w": 412,
-   "h": 32,
+   "x": 12,
+   "y": 28,
+   "w": 416,
+   "h": 38,
    "text": "CQ CQ DE BH1ABC",
-   "font_size": 20,
+   "font_size": 18,
    "fg_color": "#F2F7F8",
    "text_align": "left",
    "overflow": "ellipsis",
    "dynamic": [
     "text"
+   ],
+   "bg_color": "#0B1A24",
+   "radius": 12,
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_edit"
+    }
    ]
   },
   {
@@ -2857,9 +2866,9 @@
    "parent_name": "cw_encode_card",
    "name": "cw_code",
    "x": 14,
-   "y": 62,
+   "y": 68,
    "w": 412,
-   "h": 36,
+   "h": 28,
    "text": "—.—.  ——.—",
    "font_size": 12,
    "fg_color": "#51D6C4",
@@ -2872,13 +2881,13 @@
   {
    "type": "button",
    "parent_name": "cw_encode_card",
-   "name": "cw_edit",
+   "name": "cw_reset",
    "x": 10,
-   "y": 102,
-   "w": 126,
-   "h": 36,
-   "text": "编辑文字",
-   "font_size": 15,
+   "y": 100,
+   "w": 98,
+   "h": 34,
+   "text": "重置清空",
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -2887,7 +2896,29 @@
     {
      "event": "click",
      "action": "call",
-     "callback": "cw_edit"
+     "callback": "cw_reset"
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "cw_encode_card",
+   "name": "cw_confirm",
+   "x": 114,
+   "y": 100,
+   "w": 76,
+   "h": 34,
+   "text": "确认",
+   "font_size": 14,
+   "bg_color": "#51D6C4",
+   "fg_color": "#08131B",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_confirm"
     }
    ]
   },
@@ -2895,12 +2926,12 @@
    "type": "button",
    "parent_name": "cw_encode_card",
    "name": "cw_play",
-   "x": 146,
-   "y": 102,
-   "w": 126,
-   "h": 36,
-   "text": "扬声器发报",
-   "font_size": 15,
+   "x": 196,
+   "y": 100,
+   "w": 112,
+   "h": 34,
+   "text": "编码发报",
+   "font_size": 14,
    "bg_color": "#FFB454",
    "fg_color": "#08131B",
    "radius": 13,
@@ -2917,12 +2948,12 @@
    "type": "button",
    "parent_name": "cw_encode_card",
    "name": "cw_stop",
-   "x": 282,
-   "y": 102,
-   "w": 126,
-   "h": 36,
+   "x": 314,
+   "y": 100,
+   "w": 116,
+   "h": 34,
    "text": "停止",
-   "font_size": 15,
+   "font_size": 14,
    "bg_color": "#FF7A6B",
    "fg_color": "#08131B",
    "radius": 13,
@@ -2936,13 +2967,131 @@
    ]
   },
   {
+   "type": "label",
+   "parent_name": "cw_encode_card",
+   "name": "cw_quick_caption",
+   "x": 14,
+   "y": 140,
+   "w": 412,
+   "h": 18,
+   "text": "呼号常用 CW 编码备选（点击填入）",
+   "font_size": 12,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "button",
+   "parent_name": "cw_encode_card",
+   "name": "cw_quick0",
+   "x": 8,
+   "y": 162,
+   "w": 101,
+   "h": 28,
+   "text": "CQ DE CALL K",
+   "font_size": 10,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 10,
+   "text_align": "center",
+   "dynamic": [
+    "text"
+   ],
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_quick",
+     "arg": 0
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "cw_encode_card",
+   "name": "cw_quick1",
+   "x": 111,
+   "y": 162,
+   "w": 101,
+   "h": 28,
+   "text": "CQ CQ CQ DE CALL PSE K",
+   "font_size": 10,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 10,
+   "text_align": "center",
+   "dynamic": [
+    "text"
+   ],
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_quick",
+     "arg": 1
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "cw_encode_card",
+   "name": "cw_quick2",
+   "x": 214,
+   "y": 162,
+   "w": 101,
+   "h": 28,
+   "text": "QRZ? DE CALL K",
+   "font_size": 10,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 10,
+   "text_align": "center",
+   "dynamic": [
+    "text"
+   ],
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_quick",
+     "arg": 2
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "cw_encode_card",
+   "name": "cw_quick3",
+   "x": 317,
+   "y": 162,
+   "w": 101,
+   "h": 28,
+   "text": "CALL TU 73",
+   "font_size": 10,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 10,
+   "text_align": "center",
+   "dynamic": [
+    "text"
+   ],
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_quick",
+     "arg": 3
+    }
+   ]
+  },
+  {
    "type": "container",
    "parent_name": "pg_cw",
    "name": "cw_decode_card",
    "x": 20,
-   "y": 232,
+   "y": 294,
    "w": 440,
-   "h": 178,
+   "h": 122,
    "bg_color": "#11232F",
    "radius": 20,
    "border_color": "#294453",
@@ -2952,12 +3101,12 @@
    "type": "label",
    "parent_name": "cw_decode_card",
    "name": "cw_decode_caption",
-   "x": 14,
-   "y": 8,
-   "w": 410,
-   "h": 24,
+   "x": 12,
+   "y": 6,
+   "w": 416,
+   "h": 18,
    "text": "麦克风实时解码",
-   "font_size": 14,
+   "font_size": 13,
    "fg_color": "#8EA7B5",
    "text_align": "left",
    "overflow": "ellipsis"
@@ -2966,12 +3115,12 @@
    "type": "label",
    "parent_name": "cw_decode_card",
    "name": "cw_listen_state",
-   "x": 14,
-   "y": 32,
-   "w": 412,
-   "h": 24,
+   "x": 12,
+   "y": 26,
+   "w": 416,
+   "h": 20,
    "text": "未开始",
-   "font_size": 14,
+   "font_size": 13,
    "fg_color": "#51D6C4",
    "text_align": "left",
    "overflow": "ellipsis",
@@ -2984,12 +3133,12 @@
    "type": "label",
    "parent_name": "cw_decode_card",
    "name": "cw_decoded",
-   "x": 14,
-   "y": 60,
-   "w": 412,
-   "h": 64,
+   "x": 12,
+   "y": 48,
+   "w": 416,
+   "h": 34,
    "text": "等待接收 CW 信号…",
-   "font_size": 15,
+   "font_size": 14,
    "fg_color": "#F2F7F8",
    "text_align": "left",
    "overflow": "ellipsis",
@@ -3004,11 +3153,11 @@
    "parent_name": "cw_decode_card",
    "name": "cw_listen_btn",
    "x": 10,
-   "y": 132,
-   "w": 154,
-   "h": 36,
+   "y": 88,
+   "w": 146,
+   "h": 28,
    "text": "开始收听",
-   "font_size": 15,
+   "font_size": 13,
    "bg_color": "#51D6C4",
    "fg_color": "#08131B",
    "radius": 13,
@@ -3028,12 +3177,12 @@
    "type": "button",
    "parent_name": "cw_decode_card",
    "name": "cw_clear",
-   "x": 174,
-   "y": 132,
-   "w": 94,
-   "h": 36,
-   "text": "清空",
-   "font_size": 15,
+   "x": 162,
+   "y": 88,
+   "w": 84,
+   "h": 28,
+   "text": "清空解码",
+   "font_size": 13,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -3050,12 +3199,12 @@
    "type": "button",
    "parent_name": "cw_decode_card",
    "name": "cw_tone_down",
-   "x": 278,
-   "y": 132,
-   "w": 72,
-   "h": 36,
+   "x": 252,
+   "y": 88,
+   "w": 74,
+   "h": 28,
    "text": "音调-",
-   "font_size": 14,
+   "font_size": 12,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -3072,12 +3221,12 @@
    "type": "button",
    "parent_name": "cw_decode_card",
    "name": "cw_tone_up",
-   "x": 358,
-   "y": 132,
-   "w": 72,
-   "h": 36,
+   "x": 332,
+   "y": 88,
+   "w": 96,
+   "h": 28,
    "text": "音调+",
-   "font_size": 14,
+   "font_size": 12,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -3095,11 +3244,11 @@
    "parent_name": "pg_cw",
    "name": "cw_hint",
    "x": 24,
-   "y": 418,
+   "y": 422,
    "w": 432,
-   "h": 44,
+   "h": 42,
    "text": "发报速度 20 WPM · 音调 700 Hz\n解码建议：麦克风靠近电台扬声器，30-35 WPM 以内。",
-   "font_size": 13,
+   "font_size": 12,
    "fg_color": "#8EA7B5",
    "text_align": "left",
    "overflow": "clip",
@@ -4255,6 +4404,460 @@
    ],
    "bg_color": "#11232F",
    "radius": 12
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
+   "name": "pg_cw_keyboard",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_cw_keyboard",
+   "bind_target": "visible",
+   "bg_color": "#08131B",
+   "hidden": true,
+   "dynamic": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_back",
+   "x": 18,
+   "y": 20,
+   "w": 76,
+   "h": 42,
+   "text": "< 取消",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "back"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_title",
+   "x": 102,
+   "y": 22,
+   "w": 196,
+   "h": 36,
+   "text": "CW 九宫格输入",
+   "font_size": 21,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_mode_label",
+   "x": 300,
+   "y": 26,
+   "w": 160,
+   "h": 28,
+   "text": "字母模式",
+   "font_size": 14,
+   "fg_color": "#FFB454",
+   "text_align": "right",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_text",
+   "x": 20,
+   "y": 74,
+   "w": 440,
+   "h": 64,
+   "text": "",
+   "font_size": 20,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ],
+   "bg_color": "#162E3B",
+   "radius": 14
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_mode",
+   "x": 20,
+   "y": 380,
+   "w": 110,
+   "h": 48,
+   "text": "切到数字",
+   "font_size": 14,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_digit_mode"
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key9",
+   "x": 138,
+   "y": 380,
+   "w": 78,
+   "h": 48,
+   "text": "空格",
+   "font_size": 18,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 9
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_backspace",
+   "x": 224,
+   "y": 380,
+   "w": 88,
+   "h": 48,
+   "text": "退格",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_backspace"
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_clear",
+   "x": 320,
+   "y": 380,
+   "w": 66,
+   "h": 48,
+   "text": "清空",
+   "font_size": 14,
+   "bg_color": "#162E3B",
+   "fg_color": "#FF7A6B",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_kb_clear"
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_done",
+   "x": 394,
+   "y": 380,
+   "w": 66,
+   "h": 48,
+   "text": "确认",
+   "font_size": 15,
+   "bg_color": "#51D6C4",
+   "fg_color": "#08131B",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_kb_done"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_hint",
+   "x": 24,
+   "y": 438,
+   "w": 432,
+   "h": 26,
+   "text": "连按同键切换字母；数字模式直接输入。",
+   "font_size": 12,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key0",
+   "x": 24,
+   "y": 150,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 0
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key1",
+   "x": 174,
+   "y": 150,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 1
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key2",
+   "x": 324,
+   "y": 150,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 2
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key3",
+   "x": 24,
+   "y": 226,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 3
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key4",
+   "x": 174,
+   "y": 226,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 4
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key5",
+   "x": 324,
+   "y": 226,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 5
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key6",
+   "x": 24,
+   "y": 302,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 6
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key7",
+   "x": 174,
+   "y": 302,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 7
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_cw_keyboard",
+   "name": "cwk_key8",
+   "x": 324,
+   "y": 302,
+   "w": 132,
+   "h": 64,
+   "text": "ABC",
+   "font_size": 24,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 16,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "cw_key",
+     "arg": 8
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
   },
   {
    "type": "container",

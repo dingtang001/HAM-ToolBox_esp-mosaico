@@ -17,6 +17,7 @@
 #include "ham_morse.h"
 #include "ham_sat.h"
 #include "ham_sat_catalog.h"
+#include "ham_settings.h"
 #include "ham_shortwave.h"
 #include "ham_util.h"
 #include "sstv_decoder.h"
@@ -33,7 +34,6 @@ static const char *TAG = "app_ham";
 #define TRANSITION_STEPS 14
 #define TRACKED_MAX 32
 #define SEARCH_PAGE_SIZE 5
-#define SETTINGS_MAGIC 0x48414D31u
 #define EXAM_MAGIC 0x48455831u
 #define TRACKED_MAGIC 0x48545231u
 
@@ -50,7 +50,8 @@ static const char *TAG = "app_ham";
 
 enum {
     PG_HOME = 0, PG_MENU, PG_RADIO, PG_SETTINGS, PG_EXAM, PG_EXAM_QUIZ,
-    PG_SHORTWAVE, PG_CW, PG_SAT, PG_SAT_SEARCH, PG_SSTV, PG_FMO, PG_KEYBOARD, PG_COUNT
+    PG_SHORTWAVE, PG_CW, PG_SAT, PG_SAT_SEARCH, PG_SSTV, PG_FMO, PG_KEYBOARD,
+    PG_CW_KEYBOARD, PG_COUNT
 };
 enum { KB_URL = 0, KB_CW, KB_SAT_SEARCH, KB_FMO_HOST };
 
@@ -65,7 +66,7 @@ static const ham_vis_fn_t s_page_vis[PG_COUNT] = {
     gsp_ham_toolbox_pg_shortwave_set_visible, gsp_ham_toolbox_pg_cw_set_visible,
     gsp_ham_toolbox_pg_sat_set_visible, gsp_ham_toolbox_pg_sat_search_set_visible,
     gsp_ham_toolbox_pg_sstv_set_visible, gsp_ham_toolbox_pg_fmo_set_visible,
-    gsp_ham_toolbox_pg_keyboard_set_visible,
+    gsp_ham_toolbox_pg_keyboard_set_visible, gsp_ham_toolbox_pg_cw_keyboard_set_visible,
 };
 
 static const gsp_component_key_t s_page_keys[PG_COUNT] = {
@@ -75,7 +76,7 @@ static const gsp_component_key_t s_page_keys[PG_COUNT] = {
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SHORTWAVE, GSP_HAM_TOOLBOX_OBJ_KEY_PG_CW,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SAT, GSP_HAM_TOOLBOX_OBJ_KEY_PG_SAT_SEARCH,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SSTV, GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO,
-    GSP_HAM_TOOLBOX_OBJ_KEY_PG_KEYBOARD,
+    GSP_HAM_TOOLBOX_OBJ_KEY_PG_KEYBOARD, GSP_HAM_TOOLBOX_OBJ_KEY_PG_CW_KEYBOARD,
 };
 
 static const unsigned s_page_ring[] = {
@@ -83,13 +84,6 @@ static const unsigned s_page_ring[] = {
     PG_SHORTWAVE, PG_CW, PG_SAT, PG_SSTV, PG_FMO,
 };
 
-typedef struct {
-    double lat, lon, alt_m;
-    float timezone_hours;
-    int volume, tone_hz, wpm;
-    char custom_url[260];
-} ham_settings_t;
-typedef struct { uint32_t magic; ham_settings_t settings; } stored_settings_t;
 typedef struct {
     uint32_t magic, index[3], total[3], correct[3], best[3];
 } stored_exam_t;
@@ -114,6 +108,7 @@ struct app_ham {
     unsigned ccache_count;
 
     ham_settings_t settings;
+    uint32_t settings_version;
     stored_exam_t exam_saved;
     uint32_t tracked[TRACKED_MAX];
     unsigned tracked_count, sat_selected, sat_recalc_ticks;
@@ -131,6 +126,10 @@ struct app_ham {
 
     unsigned sw_selected, sw_page;
     char cw_text[160], cw_code[1024];
+    bool cw_digit_mode;
+    int cw_key_last, cw_key_cycle, cw_key_pos;
+    unsigned cw_key_tick;
+    char cw_notice[128];
     int kb_target, kb_charset;
     char kb_buf[240];
     char radio_current_title[64], radio_current_url[300];
@@ -257,11 +256,11 @@ static void settings_load(struct app_ham *s)
     default_settings(&s->settings);
 #ifdef ESP_PLATFORM
     nvs_handle_t nvs;
-    stored_settings_t stored;
+    stored_ham_settings_t stored;
     size_t length = sizeof(stored);
     if (nvs_open("ham", NVS_READONLY, &nvs) == ESP_OK) {
         if (nvs_get_blob(nvs, "settings", &stored, &length) == ESP_OK &&
-                stored.magic == SETTINGS_MAGIC && stored.settings.volume >= 0 &&
+                stored.magic == HAM_SETTINGS_MAGIC && stored.settings.volume >= 0 &&
                 stored.settings.volume <= 100 && stored.settings.tone_hz >= 400 &&
                 stored.settings.tone_hz <= 1200 && stored.settings.wpm >= 8 &&
                 stored.settings.wpm <= 35) {
@@ -281,7 +280,7 @@ static void settings_save(struct app_ham *s)
 #ifdef ESP_PLATFORM
     nvs_handle_t nvs;
     if (nvs_open("ham", NVS_READWRITE, &nvs) == ESP_OK) {
-        const stored_settings_t stored = {.magic = SETTINGS_MAGIC, .settings = s->settings};
+        const stored_ham_settings_t stored = {.magic = HAM_SETTINGS_MAGIC, .settings = s->settings};
         if (nvs_set_blob(nvs, "settings", &stored, sizeof(stored)) != ESP_OK ||
                 nvs_commit(nvs) != ESP_OK) remember_error(s, ESP_GSP_FAIL);
         nvs_close(nvs);
@@ -772,8 +771,12 @@ static void refresh_home(struct app_ham *s)
              local.tm_mon + 1, local.tm_mday, weekdays[local.tm_wday % 7]);
     set_text_cached(s, gsp_ham_toolbox_home_date_set_text, buffer);
     if (network.connected) {
-        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, "Wi-Fi 在线");
+        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text,
+                        network.ip[0] ? network.ip : "Wi-Fi 在线");
         set_color_cached(s, gsp_ham_toolbox_home_wifi_set_color_rgb888, COLOR_TEAL);
+    } else if (network.ap_active && network.ap_ssid[0]) {
+        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, network.ap_ssid);
+        set_color_cached(s, gsp_ham_toolbox_home_wifi_set_color_rgb888, COLOR_AMBER);
     } else if (network.configured) {
         set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, "Wi-Fi 连接中");
         set_color_cached(s, gsp_ham_toolbox_home_wifi_set_color_rgb888, COLOR_AMBER);
@@ -1068,11 +1071,142 @@ static void refresh_shortwave(struct app_ham *s)
     }
 }
 
+static const char *const s_cw_key_groups[10] = {
+    "./-", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", " "
+};
+static const char *const s_cw_key_digits[10] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"
+};
+
+static bool cw_call_token_valid(const char *token, size_t length, bool *has_digit)
+{
+    bool alpha = false, digit = false;
+    for (size_t i = 0; i < length; ++i) {
+        const char c = token[i];
+        if (c >= 'A' && c <= 'Z') alpha = true;
+        else if (c >= '0' && c <= '9') digit = true;
+        else if (c != '/') return false;
+    }
+    *has_digit = digit;
+    return length >= 3 && length <= 10 && alpha;
+}
+
+static bool cw_call_word_common(const char *token)
+{
+    static const char *const common[] = {
+        "CQ", "DE", "QRZ", "PSE", "TEST", "TNX", "RST", "RIG", "ANT", "QSO"
+    };
+    for (size_t i = 0; i < sizeof(common) / sizeof(common[0]); ++i)
+        if (strcmp(token, common[i]) == 0) return true;
+    return false;
+}
+
+static void cw_extract_callsign(const char *text, char *out, size_t capacity)
+{
+    char best[16] = "";
+    int best_score = -1;
+    char token[16];
+    size_t token_length = 0;
+    const char *ptr = text ? text : "";
+    for (;;) {
+        char c = *ptr++;
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        const bool token_char = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/';
+        if (token_char && token_length + 1 < sizeof(token)) {
+            token[token_length++] = c;
+            continue;
+        }
+        if (token_char) {
+            token_length = 0;
+            continue;
+        }
+        if (token_length > 0) {
+            token[token_length] = '\0';
+            bool has_digit = false;
+            if (cw_call_token_valid(token, token_length, &has_digit) &&
+                    (has_digit || !cw_call_word_common(token))) {
+                const int score = (has_digit ? 100 : 0) + (int)token_length;
+                if (score > best_score) {
+                    best_score = score;
+                    snprintf(best, sizeof(best), "%s", token);
+                }
+            }
+            token_length = 0;
+        }
+        if (c == '\0') break;
+    }
+    snprintf(out, capacity, "%s", best[0] ? best : "CALL");
+}
+
+static void cw_candidate_text(const struct app_ham *s, int index, char *out, size_t capacity)
+{
+    char callsign[16];
+    cw_extract_callsign(s->cw_text, callsign, sizeof(callsign));
+    switch (index) {
+    case 0: snprintf(out, capacity, "CQ CQ DE %s K", callsign); break;
+    case 1: snprintf(out, capacity, "CQ CQ CQ DE %s PSE K", callsign); break;
+    case 2: snprintf(out, capacity, "QRZ? DE %s K", callsign); break;
+    default: snprintf(out, capacity, "%s TU 73", callsign); break;
+    }
+}
+
+static void cw_normalize_text(char *text)
+{
+    char normalized[160];
+    size_t used = 0;
+    bool pending_space = false;
+    for (const char *p = text; p && *p; ++p) {
+        char c = *p;
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+            if (used > 0) pending_space = true;
+            continue;
+        }
+        if (pending_space && used + 1 < sizeof(normalized)) {
+            normalized[used++] = ' ';
+            pending_space = false;
+        }
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        if (used + 1 < sizeof(normalized)) normalized[used++] = c;
+    }
+    normalized[used] = '\0';
+    copy_text(text, 160, normalized);
+}
+
+static void refresh_cw_keyboard(struct app_ham *s)
+{
+    static const ham_text_fn_t key_fns[10] = {
+        gsp_ham_toolbox_cwk_key0_set_text, gsp_ham_toolbox_cwk_key1_set_text,
+        gsp_ham_toolbox_cwk_key2_set_text, gsp_ham_toolbox_cwk_key3_set_text,
+        gsp_ham_toolbox_cwk_key4_set_text, gsp_ham_toolbox_cwk_key5_set_text,
+        gsp_ham_toolbox_cwk_key6_set_text, gsp_ham_toolbox_cwk_key7_set_text,
+        gsp_ham_toolbox_cwk_key8_set_text, gsp_ham_toolbox_cwk_key9_set_text,
+    };
+    for (int i = 0; i < 10; ++i) {
+        set_text_cached(s, key_fns[i], s->cw_digit_mode ? s_cw_key_digits[i] : s_cw_key_groups[i]);
+    }
+    set_text_cached(s, gsp_ham_toolbox_cwk_mode_label_set_text,
+                    s->cw_digit_mode ? "数字模式" : "字母模式");
+    set_text_cached(s, gsp_ham_toolbox_cwk_mode_set_text,
+                    s->cw_digit_mode ? "切到字母" : "切到数字");
+    set_text_cached(s, gsp_ham_toolbox_cwk_text_set_text,
+                    s->kb_buf[0] ? s->kb_buf : "输入呼号或文本…");
+}
+
 static void refresh_cw(struct app_ham *s)
 {
     ham_morse_encode(s->cw_text, s->cw_code, sizeof(s->cw_code));
-    set_text_cached(s, gsp_ham_toolbox_cw_text_set_text, s->cw_text);
+    set_text_cached(s, gsp_ham_toolbox_cw_text_set_text,
+                    s->cw_text[0] ? s->cw_text : "点击输入呼号或文本…");
     set_text_cached(s, gsp_ham_toolbox_cw_code_set_text, s->cw_code);
+    static const ham_text_fn_t quick_fns[4] = {
+        gsp_ham_toolbox_cw_quick0_set_text, gsp_ham_toolbox_cw_quick1_set_text,
+        gsp_ham_toolbox_cw_quick2_set_text, gsp_ham_toolbox_cw_quick3_set_text,
+    };
+    for (int i = 0; i < 4; ++i) {
+        char candidate[160];
+        cw_candidate_text(s, i, candidate, sizeof(candidate));
+        set_text_cached(s, quick_fns[i], candidate);
+    }
     app_media_cw_t cw;
     svc_cw_get(s, &cw);
     set_text_cached(s, gsp_ham_toolbox_cw_listen_state_set_text,
@@ -1084,7 +1218,8 @@ static void refresh_cw(struct app_ham *s)
     set_text_cached(s, gsp_ham_toolbox_cw_listen_btn_set_text,
                     cw.listening ? "停止收听" : "开始收听");
     char buffer[180];
-    snprintf(buffer, sizeof(buffer), "发报速度 %d WPM · 音调 %d Hz\n解码建议：麦克风靠近电台扬声器，30-35 WPM 以内。",
+    snprintf(buffer, sizeof(buffer), "%s\n交互键 左=点 右=划 · %d WPM · %d Hz",
+             s->cw_notice[0] ? s->cw_notice : "点击输入框用九宫格编辑，下方按呼号生成常用模板。",
              s->settings.wpm, s->settings.tone_hz);
     set_text_cached(s, gsp_ham_toolbox_cw_hint_set_text, buffer);
 }
@@ -1365,6 +1500,19 @@ static void open_keyboard(struct app_ham *s, int target, const char *initial)
     show_page(s, PG_KEYBOARD);
 }
 
+static void open_cw_keyboard(struct app_ham *s)
+{
+    s->kb_target = KB_CW;
+    s->keyboard_origin = s->page;
+    s->cw_digit_mode = false;
+    s->cw_key_last = -1;
+    s->cw_key_cycle = 0;
+    s->cw_key_pos = -1;
+    s->cw_key_tick = s->ticks;
+    copy_text(s->kb_buf, sizeof(s->kb_buf), s->cw_text);
+    show_page(s, PG_CW_KEYBOARD);
+}
+
 /* --------------------------------------------------------- Canvas draw */
 
 static uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b)
@@ -1486,6 +1634,7 @@ static void refresh_page(struct app_ham *s, unsigned page)
     case PG_SSTV: refresh_sstv(s); break;
     case PG_FMO: refresh_fmo(s); break;
     case PG_KEYBOARD: refresh_keyboard(s); break;
+    case PG_CW_KEYBOARD: refresh_cw_keyboard(s); break;
     default: break;
     }
 }
@@ -1596,9 +1745,45 @@ static void tick(esp_gsp_handle_t ui, void *ctx)
     (void)ui;
     struct app_ham *s = ctx;
     s->ticks++;
+#ifdef ESP_PLATFORM
+    const uint32_t settings_version = app_media_settings_version();
+    if (settings_version != s->settings_version) {
+        s->settings_version = settings_version;
+        settings_load(s);
+        app_media_set_weather_location(s->settings.lat, s->settings.lon, s->settings.alt_m);
+        app_media_radio_set_volume(s->settings.volume);
+        s->sat_dirty = true;
+    }
+#endif
 #ifndef ESP_PLATFORM
     host_sim_tick(s);
 #else
+    if (s->page == PG_CW || s->page == PG_CW_KEYBOARD) {
+        uint8_t key_event = 0;
+        while (app_media_cw_key_pop(&key_event)) {
+            const char symbol = key_event == 1 ? '.' : (key_event == 2 ? '-' : '\0');
+            if (!symbol) continue;
+            if (s->page == PG_CW_KEYBOARD) {
+                const size_t length = strlen(s->kb_buf);
+                if (length + 1 < sizeof(s->kb_buf)) {
+                    s->kb_buf[length] = symbol;
+                    s->kb_buf[length + 1] = '\0';
+                }
+                s->cw_key_last = -1;
+                s->cw_key_pos = -1;
+            } else {
+                const size_t length = strlen(s->cw_text);
+                if (length + 1 < sizeof(s->cw_text)) {
+                    s->cw_text[length] = symbol;
+                    s->cw_text[length + 1] = '\0';
+                }
+                copy_text(s->cw_notice, sizeof(s->cw_notice),
+                          "物理键输入：左键 点（·）/ 右键 划（—）");
+            }
+        }
+    } else {
+        app_media_cw_key_clear();
+    }
     if (!s->pending_gesture) {
         int direction = 0;
         if (app_media_gesture_get(&direction)) s->pending_gesture = direction;
@@ -1628,6 +1813,37 @@ static void change_settings(struct app_ham *s)
     s->settings.alt_m = ham_clamp_alt(s->settings.alt_m);
     s->settings.timezone_hours = ham_clamp_timezone(s->settings.timezone_hours);
     svc_settings_changed(s);
+}
+
+static void cw_input_append(struct app_ham *s, int key)
+{
+    if (key < 0 || key > 9) return;
+    const char *group = s->cw_digit_mode ? s_cw_key_digits[key] : s_cw_key_groups[key];
+    const size_t group_length = strlen(group);
+    size_t length = strlen(s->kb_buf);
+    if (s->cw_digit_mode) {
+        if (length + 1 < sizeof(s->kb_buf)) {
+            s->kb_buf[length++] = group[0];
+            s->kb_buf[length] = '\0';
+        }
+        s->cw_key_last = -1;
+        s->cw_key_pos = -1;
+        return;
+    }
+    const bool repeat = group_length > 1 && s->cw_key_last == key &&
+                        s->cw_key_pos == (int)length - 1 && s->cw_key_pos >= 0 &&
+                        s->ticks - s->cw_key_tick <= 3;
+    if (repeat) {
+        s->cw_key_cycle = (s->cw_key_cycle + 1) % (int)group_length;
+        s->kb_buf[s->cw_key_pos] = group[s->cw_key_cycle];
+    } else if (length + 1 < sizeof(s->kb_buf)) {
+        s->cw_key_pos = (int)length;
+        s->kb_buf[length] = group[0];
+        s->kb_buf[length + 1] = '\0';
+        s->cw_key_cycle = 0;
+    }
+    s->cw_key_last = key;
+    s->cw_key_tick = s->ticks;
 }
 
 static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
@@ -1661,7 +1877,7 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         show_page(s, PG_FMO);
     } else if (gsp_ham_toolbox_event_is_back(event)) {
         unsigned target = PG_MENU;
-        if (s->page == PG_KEYBOARD) target = s->keyboard_origin;
+        if (s->page == PG_KEYBOARD || s->page == PG_CW_KEYBOARD) target = s->keyboard_origin;
         else if (s->page == PG_EXAM_QUIZ) target = PG_EXAM;
         else if (s->page == PG_SAT_SEARCH) target = PG_SAT;
         show_page(s, target);
@@ -1772,11 +1988,51 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         const unsigned band = s->sw_page * 5 + arg;
         if (arg < 5 && band < ham_hf_band_count()) s->sw_selected = band;
     } else if (gsp_ham_toolbox_event_is_cw_edit(event)) {
-        open_keyboard(s, KB_CW, s->cw_text);
+        open_cw_keyboard(s);
     } else if (gsp_ham_toolbox_event_is_cw_play(event)) {
         svc_cw_play(s, s->cw_text);
     } else if (gsp_ham_toolbox_event_is_cw_stop(event)) {
         svc_cw_stop(s);
+    } else if (gsp_ham_toolbox_event_is_cw_reset(event)) {
+        s->cw_text[0] = '\0';
+        s->cw_code[0] = '\0';
+        copy_text(s->cw_notice, sizeof(s->cw_notice), "输入已重置清空");
+        svc_cw_stop(s);
+    } else if (gsp_ham_toolbox_event_is_cw_confirm(event)) {
+        cw_normalize_text(s->cw_text);
+        copy_text(s->cw_notice, sizeof(s->cw_notice),
+                  s->cw_text[0] ? "已确认输入，可点击编码发报" : "输入为空，请点击输入框编辑");
+    } else if (gsp_ham_toolbox_event_is_cw_quick(event)) {
+        if (arg < 4) {
+            char candidate[160];
+            cw_candidate_text(s, (int)arg, candidate, sizeof(candidate));
+            copy_text(s->cw_text, sizeof(s->cw_text), candidate);
+            cw_normalize_text(s->cw_text);
+            copy_text(s->cw_notice, sizeof(s->cw_notice), "已填入呼号常用 CW 编码");
+        }
+    } else if (gsp_ham_toolbox_event_is_cw_digit_mode(event)) {
+        s->cw_digit_mode = !s->cw_digit_mode;
+        s->cw_key_last = -1;
+        s->cw_key_pos = -1;
+    } else if (gsp_ham_toolbox_event_is_cw_key(event)) {
+        cw_input_append(s, (int)arg);
+    } else if (gsp_ham_toolbox_event_is_cw_backspace(event)) {
+        size_t length = strlen(s->kb_buf);
+        if (length > 0) s->kb_buf[length - 1] = '\0';
+        s->cw_key_last = -1;
+        s->cw_key_pos = -1;
+    } else if (gsp_ham_toolbox_event_is_cw_kb_clear(event)) {
+        s->kb_buf[0] = '\0';
+        s->cw_key_last = -1;
+        s->cw_key_pos = -1;
+    } else if (gsp_ham_toolbox_event_is_cw_kb_done(event)) {
+        cw_normalize_text(s->kb_buf);
+        copy_text(s->cw_text, sizeof(s->cw_text), s->kb_buf);
+        copy_text(s->cw_notice, sizeof(s->cw_notice),
+                  s->cw_text[0] ? "已确认输入并生成 CW 编码" : "输入已清空，可重新点击输入框");
+        s->cw_key_last = -1;
+        s->cw_key_pos = -1;
+        show_page(s, PG_CW);
     } else if (gsp_ham_toolbox_event_is_cw_listen_toggle(event)) {
         app_media_cw_t cw;
         svc_cw_get(s, &cw);
@@ -1937,6 +2193,7 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
               "HAM一点通题库 20250728 · 1375 题（A 683 / B 1143 / C 1282）");
     settings_load(s);
 #ifdef ESP_PLATFORM
+    s->settings_version = app_media_settings_version();
     app_media_set_weather_location(s->settings.lat, s->settings.lon, s->settings.alt_m);
     app_media_radio_set_volume(s->settings.volume);
 #endif

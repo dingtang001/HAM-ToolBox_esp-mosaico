@@ -25,20 +25,6 @@ void app_main(void)
     ESP_ERROR_CHECK(nvs_flash_init());
     iris_ota_support_start();
 
-    app_config_wifi_t wifi;
-    const esp_err_t wifi_err = app_config_load_wifi(&wifi);
-    if (wifi_err == ESP_OK) {
-        ESP_LOGI(TAG, "Shared Wi-Fi configuration available");
-    } else if (wifi_err == ESP_ERR_NVS_NOT_FOUND) {
-        ESP_LOGI(TAG, "Wi-Fi unconfigured; configure it in Vibe Mode");
-    } else {
-        ESP_LOGW(TAG, "Shared Wi-Fi configuration unavailable (%s)", esp_err_to_name(wifi_err));
-    }
-    ESP_ERROR_CHECK_WITHOUT_ABORT(app_media_start(
-        wifi_err == ESP_OK ? wifi.ssid : NULL,
-        wifi_err == ESP_OK ? wifi.password : NULL));
-    mbedtls_platform_zeroize(&wifi, sizeof(wifi));
-
     esp_gsp_config_t config;
     const esp_err_t err = ui_bundle_open(&config);
     if (err != ESP_OK) {
@@ -61,6 +47,24 @@ void app_main(void)
     ESP_ERROR_CHECK(iris_screen_mirror_init());
     ESP_ERROR_CHECK(esp_gsp_esp_lcd_start(&config, &display, &application.ui));
     ESP_ERROR_CHECK(iris_screen_mirror_attach(application.ui));
+
+    /* Start Wi-Fi, media workers and the IMU only after GSP owns its DMA2D
+     * resources. GSP's DMA2D init allocates internal-RAM locks; bringing up
+     * the network stack first can exhaust that heap and abort recovery. */
+    app_config_wifi_t wifi;
+    const esp_err_t wifi_err = app_config_load_wifi(&wifi);
+    if (wifi_err == ESP_OK) {
+        ESP_LOGI(TAG, "Shared Wi-Fi configuration available");
+    } else if (wifi_err == ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGI(TAG, "Wi-Fi unconfigured; configure it in Vibe Mode");
+    } else {
+        ESP_LOGW(TAG, "Shared Wi-Fi configuration unavailable (%s)", esp_err_to_name(wifi_err));
+    }
+    ESP_ERROR_CHECK_WITHOUT_ABORT(app_media_start(
+        wifi_err == ESP_OK ? wifi.ssid : NULL,
+        wifi_err == ESP_OK ? wifi.password : NULL));
+    mbedtls_platform_zeroize(&wifi, sizeof(wifi));
+
     ESP_ERROR_CHECK(app_ham_create(application.ui, &application.controller));
     ESP_LOGI(TAG, "HAM Toolbox ready");
 }
