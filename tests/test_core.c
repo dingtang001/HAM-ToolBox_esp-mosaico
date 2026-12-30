@@ -224,6 +224,15 @@ static void test_fmo(void)
     assert(strstr(request, "\"subType\":\"getList\"") != NULL);
     assert(ham_fmo_build_pinned_station_list(request, sizeof(request), 0, 40) > 0);
     assert(strstr(request, "\"subType\":\"getPinnedList\"") != NULL);
+    assert(ham_fmo_build_active_station_list(request, sizeof(request), 0, 20) > 0);
+    assert(strstr(request, "\"subType\":\"getActiveList\"") != NULL);
+    assert(ham_fmo_parse_station(&view,
+        "{\"type\":\"station\",\"subType\":\"getActiveListResponse\",\"data\":{"
+        "\"list\":[{\"uid\":220,\"name\":\"Active A\"},"
+        "{\"uid\":3047,\"name\":\"Active B\"}]}}"));
+    assert(view.active_station_count == 2);
+    assert(view.active_stations[0].uid == 220);
+    assert(strcmp(view.active_stations[1].name, "Active B") == 0);
     assert(ham_fmo_parse_station(&view,
         "{\"type\":\"station\",\"subType\":\"getListResponse\",\"data\":{"
         "\"list\":[{\"uid\":1,\"name\":\"A\"},{\"uid\":2,\"name\":\"B\"},"

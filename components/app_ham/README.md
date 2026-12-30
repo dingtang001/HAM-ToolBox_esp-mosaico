@@ -1,8 +1,8 @@
 # app_ham
 
-Portable GSP UI controller for HAM Toolbox. The single scene contains 13 pages:
-home, menu, online radio, settings, exam selector, exam quiz, shortwave, CW,
-satellite tracking, satellite search, SSTV, FMO monitor, and the shared keyboard.
+Portable GSP UI controller for HAM Toolbox. The single scene provides home/weather
+detail, menu, radio, settings, exam, shortwave, CW, satellite, SSTV, FMO monitor,
+server/log subpages and shared keyboards.
 
 The component owns UI state, text/color caches, NVS persistence, page transitions
 and Canvas callbacks. app_ham.c compiles unchanged on device and in the host

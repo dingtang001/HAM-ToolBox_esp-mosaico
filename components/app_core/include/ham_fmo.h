@@ -11,6 +11,7 @@ extern "C" {
 
 #define HAM_FMO_MAX_STATIONS 40
 #define HAM_FMO_MAX_REGULAR_STATIONS 16
+#define HAM_FMO_MAX_ACTIVE_STATIONS 20
 #define HAM_FMO_MAX_QSO_LOGS 5
 
 typedef struct {
@@ -61,8 +62,10 @@ typedef struct {
     bool last_qso_count_known;
     bool qso_log_valid;
     uint16_t station_count;
+    uint16_t active_station_count;
     uint16_t qso_log_count;
     ham_fmo_station_t stations[HAM_FMO_MAX_STATIONS];
+    ham_fmo_station_t active_stations[HAM_FMO_MAX_ACTIVE_STATIONS];
     ham_fmo_qso_log_t qso_logs[HAM_FMO_MAX_QSO_LOGS];
 } ham_fmo_view_t;
 
@@ -73,6 +76,7 @@ bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json);
 int ham_fmo_build_station_current(char *out, size_t capacity);
 int ham_fmo_build_station_list(char *out, size_t capacity, unsigned start, unsigned count);
 int ham_fmo_build_pinned_station_list(char *out, size_t capacity, unsigned start, unsigned count);
+int ham_fmo_build_active_station_list(char *out, size_t capacity, unsigned start, unsigned count);
 int ham_fmo_build_set_station(char *out, size_t capacity, int uid);
 int ham_fmo_build_qso_latest(char *out, size_t capacity);
 int ham_fmo_build_qso_page(char *out, size_t capacity, unsigned page, unsigned page_size);

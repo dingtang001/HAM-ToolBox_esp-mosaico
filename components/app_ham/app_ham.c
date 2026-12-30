@@ -41,9 +41,9 @@ static const char *TAG = "app_ham";
 #define SAT_LIST_PAGE_SIZE 5
 #define SAT_ORBIT_MAX_VISIBLE 8
 #define SAT_ORBIT_POINTS 48
-#define FMO_QTH_VIEW_WIDTH 290
+#define FMO_QTH_VIEW_WIDTH 286
 #define FMO_QTH_PADDING_X 14
-#define FMO_POPUP_ADDRESS_VIEW_WIDTH 400
+#define FMO_POPUP_ADDRESS_VIEW_WIDTH 384
 #define FMO_POPUP_ADDRESS_FONT_SIZE 24
 #define EXAM_MAGIC 0x48455831u
 #define TRACKED_MAGIC 0x48545231u
@@ -68,6 +68,7 @@ enum {
     PG_WEATHER_DETAIL, PG_COUNT
 };
 enum { KB_URL = 0, KB_CW, KB_SAT_SEARCH, KB_FMO_HOST };
+enum { FMO_PICKER_FAVORITES = 0, FMO_PICKER_ACTIVE, FMO_PICKER_ALL };
 
 typedef esp_gsp_err_t (*ham_vis_fn_t)(esp_gsp_handle_t, bool);
 typedef esp_gsp_err_t (*ham_text_fn_t)(esp_gsp_handle_t, const char *);
@@ -200,7 +201,9 @@ struct app_ham {
     unsigned fmo_popup_address_scroll_limit, fmo_popup_address_scroll_pause;
     int32_t fmo_popup_address_x, fmo_popup_address_center_x;
     char fmo_popup_call_text[24];
+    char fmo_popup_dismissed_call[24];
     bool fmo_popup_visible, fmo_server_popup_open;
+    unsigned fmo_picker_tab;
     void *fmo_scroll_timer;
     int search_offset;
     size_t search_total;
@@ -572,6 +575,13 @@ static void host_sim_tick(struct app_ham *s)
         s->sim_fmo.view.last_qso_count_known = true;
         s->sim_fmo.view.event_count = s->sim_fmo_ticks;
         s->sim_fmo.view.station_count = 3;
+        s->sim_fmo.view.active_station_count = 2;
+        s->sim_fmo.view.active_stations[0].uid = 441;
+        copy_text(s->sim_fmo.view.active_stations[0].name,
+                  sizeof(s->sim_fmo.view.active_stations[0].name), "Active A");
+        s->sim_fmo.view.active_stations[1].uid = 443;
+        copy_text(s->sim_fmo.view.active_stations[1].name,
+                  sizeof(s->sim_fmo.view.active_stations[1].name), "Active B");
         s->sim_fmo.view.stations[0].uid = 441;
         s->sim_fmo.view.stations[0].favorite = true;
         copy_text(s->sim_fmo.view.stations[0].name, sizeof(s->sim_fmo.view.stations[0].name), "哈尔滨演示站点");
@@ -1081,10 +1091,11 @@ static void refresh_weather_detail(struct app_ham *s)
         snprintf(buffer, sizeof(buffer), "气压 %.0f hPa", weather.pressure_hpa);
         set_text_cached(s, gsp_ham_toolbox_weather_detail_pressure_set_text, buffer);
         if (weather.updated_unix > 0) {
+            char clock[8];
             format_local_time(s, weather.updated_unix, false,
-                              buffer, sizeof(buffer));
+                              clock, sizeof(clock));
             char updated[40];
-            snprintf(updated, sizeof(updated), "更新 %s", buffer);
+            snprintf(updated, sizeof(updated), "更新 %s", clock);
             set_text_cached(s, gsp_ham_toolbox_weather_detail_updated_set_text, updated);
         } else {
             set_text_cached(s, gsp_ham_toolbox_weather_detail_updated_set_text,
@@ -2353,6 +2364,29 @@ static void fmo_scroll_tick(esp_gsp_handle_t ui, void *ctx)
         s->fmo_popup_address_x, 0));
 }
 
+static void fmo_picker_rows(const app_media_fmo_t *fmo, unsigned tab,
+                            const ham_fmo_station_t **rows, unsigned *count)
+{
+    *rows = NULL;
+    *count = 0;
+    if (!fmo) return;
+    if (tab == FMO_PICKER_ACTIVE) {
+        *rows = fmo->view.active_stations;
+        *count = fmo->view.active_station_count;
+        return;
+    }
+    *rows = fmo->view.stations;
+    unsigned available = fmo->view.station_count;
+    if (tab == FMO_PICKER_FAVORITES) {
+        unsigned favorites = 0;
+        while (favorites < available && fmo->view.stations[favorites].favorite) {
+            favorites++;
+        }
+        available = favorites;
+    }
+    *count = available;
+}
+
 static void refresh_fmo_server_picker(struct app_ham *s, const app_media_fmo_t *fmo)
 {
     static const ham_text_fn_t pick_fns[5] = {
@@ -2360,22 +2394,44 @@ static void refresh_fmo_server_picker(struct app_ham *s, const app_media_fmo_t *
         gsp_ham_toolbox_fmo_pick2_set_text, gsp_ham_toolbox_fmo_pick3_set_text,
         gsp_ham_toolbox_fmo_pick4_set_text,
     };
+    static const ham_rgb_fn_t tab_fns[3] = {
+        gsp_ham_toolbox_fmo_pick_tab0_set_color_rgb888,
+        gsp_ham_toolbox_fmo_pick_tab1_set_color_rgb888,
+        gsp_ham_toolbox_fmo_pick_tab2_set_color_rgb888,
+    };
     char buffer[160];
-    const unsigned pages = (fmo->view.station_count + 4U) / 5U;
+    const ham_fmo_station_t *rows = NULL;
+    unsigned count = 0;
+    fmo_picker_rows(fmo, s->fmo_picker_tab, &rows, &count);
+    for (unsigned tab = 0; tab < 3; ++tab) {
+        set_color_cached(s, tab_fns[tab],
+                         s->fmo_picker_tab == tab ? COLOR_AMBER : COLOR_CARD);
+    }
+    const unsigned pages = (count + 4U) / 5U;
     const unsigned page_count = pages ? pages : 1U;
     if (s->fmo_server_page >= page_count) s->fmo_server_page = page_count - 1U;
     const unsigned base = s->fmo_server_page * 5U;
     for (int i = 0; i < 5; ++i) {
         const unsigned index = base + (unsigned)i;
         buffer[0] = '\0';
-        if (index < fmo->view.station_count) {
-            const ham_fmo_station_t *station = &fmo->view.stations[index];
+        if (index < count) {
+            const ham_fmo_station_t *station = &rows[index];
+            const bool show_star = s->fmo_picker_tab == FMO_PICKER_FAVORITES ||
+                                   (s->fmo_picker_tab == FMO_PICKER_ALL &&
+                                    station->favorite);
             snprintf(buffer, sizeof(buffer), "%s%s %s",
                      station->uid == fmo->view.station_uid ? "●" : " ",
-                     station->favorite ? "★" : " ", station->name);
+                     show_star ? "★" : " ", station->name);
         } else if (i == 0) {
-            copy_text(buffer, sizeof(buffer),
-                      fmo->station_connected ? "正在读取服务器列表…" : "等待 FMO 连接…");
+            if (!fmo->station_connected) {
+                copy_text(buffer, sizeof(buffer), "等待 FMO 连接…");
+            } else if (s->fmo_picker_tab == FMO_PICKER_FAVORITES) {
+                copy_text(buffer, sizeof(buffer), "暂无收藏");
+            } else if (s->fmo_picker_tab == FMO_PICKER_ACTIVE) {
+                copy_text(buffer, sizeof(buffer), "暂无活跃站点");
+            } else {
+                copy_text(buffer, sizeof(buffer), "正在读取服务器列表…");
+            }
         }
         set_text_cached(s, pick_fns[i], buffer);
     }
@@ -2400,12 +2456,19 @@ static void refresh_fmo(struct app_ham *s)
     const bool active = fmo.view.speaking && fmo.view.current_callsign[0];
     const bool call_changed =
         strcmp(s->fmo_popup_call_text, fmo.view.current_callsign) != 0;
-    if (active && (call_changed || !s->fmo_popup_visible)) {
+    const bool dismissed = active && s->fmo_popup_dismissed_call[0] &&
+                           strcmp(s->fmo_popup_dismissed_call,
+                                  fmo.view.current_callsign) == 0;
+    if (!active && s->fmo_popup_dismissed_call[0]) {
+        s->fmo_popup_dismissed_call[0] = '\0';
+    }
+    if (active && !dismissed && (call_changed || !s->fmo_popup_visible)) {
+        s->fmo_popup_dismissed_call[0] = '\0';
         s->fmo_popup_visible = true;
         copy_text(s->fmo_popup_call_text, sizeof(s->fmo_popup_call_text),
                   fmo.view.current_callsign);
         fmo_reset_popup_address_scroll(s);
-    } else if (!active && s->fmo_popup_visible) {
+    } else if ((!active || dismissed) && s->fmo_popup_visible) {
         fmo_popup_hide(s);
     }
     if (s->fmo_popup_visible && s->fmo_server_popup_open) fmo_server_popup_hide(s);
@@ -2505,23 +2568,45 @@ static void refresh_fmo_servers(struct app_ham *s)
     app_media_fmo_t fmo;
     svc_fmo_get(s, &fmo);
     char buffer[160];
+    static const ham_rgb_fn_t tab_fns[3] = {
+        gsp_ham_toolbox_fmo_srv_tab0_set_color_rgb888,
+        gsp_ham_toolbox_fmo_srv_tab1_set_color_rgb888,
+        gsp_ham_toolbox_fmo_srv_tab2_set_color_rgb888,
+    };
+    for (unsigned tab = 0; tab < 3; ++tab) {
+        set_color_cached(s, tab_fns[tab],
+                         s->fmo_picker_tab == tab ? COLOR_AMBER : COLOR_CARD);
+    }
+    const ham_fmo_station_t *rows = NULL;
+    unsigned count = 0;
+    fmo_picker_rows(&fmo, s->fmo_picker_tab, &rows, &count);
     snprintf(buffer, sizeof(buffer), "当前：%s",
              fmo.view.station[0] ? fmo.view.station : (fmo.station_connected ? "读取中…" : "—"));
     set_text_cached(s, gsp_ham_toolbox_fmo_srv_current_set_text, buffer);
-    const unsigned pages = (fmo.view.station_count + 4U) / 5U;
+    const unsigned pages = (count + 4U) / 5U;
     if (s->fmo_server_page >= pages) s->fmo_server_page = pages ? pages - 1 : 0;
     const unsigned base = s->fmo_server_page * 5U;
     for (int i = 0; i < 5; ++i) {
         const unsigned index = base + (unsigned)i;
         buffer[0] = '\0';
-        if (index < fmo.view.station_count) {
-            const ham_fmo_station_t *station = &fmo.view.stations[index];
+        if (index < count) {
+            const ham_fmo_station_t *station = &rows[index];
+            const bool show_star = s->fmo_picker_tab == FMO_PICKER_FAVORITES ||
+                                   (s->fmo_picker_tab == FMO_PICKER_ALL &&
+                                    station->favorite);
             snprintf(buffer, sizeof(buffer), "%s%s %s",
                      station->uid == fmo.view.station_uid ? "●" : " ",
-                     station->favorite ? "★" : " ", station->name);
+                     show_star ? "★" : " ", station->name);
         } else if (i == 0) {
-            copy_text(buffer, sizeof(buffer),
-                      fmo.station_connected ? "正在读取服务器列表…" : "等待 FMO 连接…");
+            if (!fmo.station_connected) {
+                copy_text(buffer, sizeof(buffer), "等待 FMO 连接…");
+            } else if (s->fmo_picker_tab == FMO_PICKER_FAVORITES) {
+                copy_text(buffer, sizeof(buffer), "暂无收藏");
+            } else if (s->fmo_picker_tab == FMO_PICKER_ACTIVE) {
+                copy_text(buffer, sizeof(buffer), "暂无活跃站点");
+            } else {
+                copy_text(buffer, sizeof(buffer), "正在读取服务器列表…");
+            }
         }
         set_text_cached(s, srv_fns[i], buffer);
     }
@@ -3506,15 +3591,33 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
 #endif
     } else if (gsp_ham_toolbox_event_is_sstv_replay(event)) {
         (void)svc_sstv_replay(s);
+    } else if (gsp_ham_toolbox_event_is_fmo_popup_dismiss(event)) {
+        if (s->fmo_popup_visible) {
+            copy_text(s->fmo_popup_dismissed_call,
+                      sizeof(s->fmo_popup_dismissed_call),
+                      s->fmo_popup_call_text);
+            fmo_popup_hide(s);
+            fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_BACKDROP, false);
+            fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP, false);
+        }
     } else if (gsp_ham_toolbox_event_is_fmo_server_popup(event)) {
         s->fmo_server_popup_open = true;
         refresh_fmo(s);
     } else if (gsp_ham_toolbox_event_is_fmo_server_popup_close(event)) {
         fmo_server_popup_hide(s);
+    } else if (gsp_ham_toolbox_event_is_fmo_picker_tab(event)) {
+        if (arg < 3) s->fmo_picker_tab = arg;
+        s->fmo_server_page = 0;
+        if (s->fmo_server_popup_open) refresh_fmo(s);
+        else if (s->page == PG_FMO_SERVERS) refresh_fmo_servers(s);
     } else if (gsp_ham_toolbox_event_is_fmo_server_page(event)) {
         app_media_fmo_t fmo;
         svc_fmo_get(s, &fmo);
-        unsigned pages = (fmo.view.station_count + 4U) / 5U;
+        const ham_fmo_station_t *rows = NULL;
+        unsigned count = 0;
+        fmo_picker_rows(&fmo, s->fmo_picker_tab, &rows, &count);
+        (void)rows;
+        unsigned pages = (count + 4U) / 5U;
         if (pages == 0) pages = 1;
         if (arg) {
             if (s->fmo_server_page + 1U < pages) s->fmo_server_page++;
@@ -3525,14 +3628,17 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
     } else if (gsp_ham_toolbox_event_is_fmo_server_select(event)) {
         app_media_fmo_t fmo;
         svc_fmo_get(s, &fmo);
+        const ham_fmo_station_t *rows = NULL;
+        unsigned count = 0;
+        fmo_picker_rows(&fmo, s->fmo_picker_tab, &rows, &count);
         const unsigned index = s->fmo_server_page * 5U + arg;
-        if (arg < 5 && index < fmo.view.station_count) {
+        if (arg < 5 && index < count) {
 #ifdef ESP_PLATFORM
-            app_media_fmo_select_station(fmo.view.stations[index].uid);
+            app_media_fmo_select_station(rows[index].uid);
 #else
             copy_text(s->sim_fmo.view.station, sizeof(s->sim_fmo.view.station),
-                      fmo.view.stations[index].name);
-            s->sim_fmo.view.station_uid = fmo.view.stations[index].uid;
+                      rows[index].name);
+            s->sim_fmo.view.station_uid = rows[index].uid;
             s->sim_fmo.view.station_valid = true;
 #endif
         }
@@ -3639,6 +3745,7 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
     if (!s) return ESP_GSP_ERR_NO_MEM;
     s->ui = ui;
     s->page = PG_HOME;
+    s->fmo_picker_tab = FMO_PICKER_ALL;
     s->sw_selected = 5;
     s->sat_selected = 0;
     s->sat_search_origin = PG_SAT;

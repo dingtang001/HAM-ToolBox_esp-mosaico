@@ -40,6 +40,14 @@ static int fmo_send_pinned_list(void)
     return fmo_send_text(request, length);
 }
 
+static int fmo_send_active_list(void)
+{
+    char request[160];
+    const int length = ham_fmo_build_active_station_list(
+        request, sizeof(request), 0, HAM_FMO_MAX_ACTIVE_STATIONS);
+    return fmo_send_text(request, length);
+}
+
 static int fmo_send_set_station(int uid)
 {
     char request[160];
@@ -314,6 +322,7 @@ static void fmo_handle_ws_data(bool event_client, esp_websocket_event_data_t *da
     if (refresh_station_list) {
         (void)fmo_send_pinned_list();
         (void)fmo_send_station_list();
+        (void)fmo_send_active_list();
     }
 }
 
@@ -335,6 +344,7 @@ static void fmo_ws_event_handler(void *handler_args, esp_event_base_t base,
             (void)fmo_send_current();
             (void)fmo_send_pinned_list();
             (void)fmo_send_station_list();
+            (void)fmo_send_active_list();
             (void)fmo_send_qso_latest();
             (void)fmo_send_host_reachability();
             fmo_refresh_known_call_count();

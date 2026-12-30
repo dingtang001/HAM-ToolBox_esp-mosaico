@@ -369,6 +369,28 @@ static size_t apply_regular_stations(ham_fmo_view_t *view, cJSON *list,
     return count;
 }
 
+static size_t apply_active_stations(ham_fmo_view_t *view, cJSON *list)
+{
+    size_t count = 0;
+    if (cJSON_IsArray(list)) {
+        cJSON *item = NULL;
+        cJSON_ArrayForEach(item, list) {
+            if (count >= HAM_FMO_MAX_ACTIVE_STATIONS || !cJSON_IsObject(item)) break;
+            const char *name = json_string(item, "name");
+            if (!name) name = json_string(item, "callsign");
+            double uid = -1.0;
+            if (!name || !name[0] || !json_number(item, "uid", &uid)) continue;
+            ham_fmo_station_t *station = &view->active_stations[count++];
+            memset(station, 0, sizeof(*station));
+            station->uid = (int)uid;
+            copy_field(station->name, sizeof(station->name), name);
+            station->favorite = false;
+        }
+    }
+    view->active_station_count = (uint16_t)count;
+    return count;
+}
+
 static size_t apply_pinned_stations(ham_fmo_view_t *view, cJSON *list)
 {
     /* Keep the most recent regular list while rebuilding the favorite prefix. */
@@ -483,6 +505,10 @@ bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json)
                 view->station_valid = true;
             }
             recognized = true;
+        } else if (strcmp(sub, "getActiveListResponse") == 0) {
+            cJSON *list = cJSON_GetObjectItem(data, "list");
+            (void)apply_active_stations(view, list);
+            recognized = true;
         } else if (strcmp(sub, "setCurrentResponse") == 0) {
             recognized = true;
         }
@@ -544,6 +570,15 @@ int ham_fmo_build_pinned_station_list(char *out, size_t capacity, unsigned start
     if (!out || capacity == 0) return -1;
     const int n = snprintf(out, capacity,
                            "{\"type\":\"station\",\"subType\":\"getPinnedList\","
+                           "\"data\":{\"start\":%u,\"count\":%u}}", start, count);
+    return n > 0 && (size_t)n < capacity ? n : -1;
+}
+
+int ham_fmo_build_active_station_list(char *out, size_t capacity, unsigned start, unsigned count)
+{
+    if (!out || capacity == 0) return -1;
+    const int n = snprintf(out, capacity,
+                           "{\"type\":\"station\",\"subType\":\"getActiveList\","
                            "\"data\":{\"start\":%u,\"count\":%u}}", start, count);
     return n > 0 && (size_t)n < capacity ? n : -1;
 }

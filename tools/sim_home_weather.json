@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "timeout_seconds": 45,
+  "steps": [
+    {"action": "wait", "frames": 8},
+    {"action": "expect_visible", "name": "pg_home", "visible": true},
+    {"action": "screenshot", "file": "weather_home.png"},
+    {"action": "tap", "name": "home_weather_open"},
+    {"action": "wait", "frames": 8},
+    {"action": "expect_visible", "name": "pg_weather_detail", "visible": true},
+    {"action": "expect_visible", "name": "pg_home", "visible": false},
+    {"action": "screenshot", "file": "weather_detail.png"},
+    {"action": "drag", "x1": 420, "y1": 240, "x2": 60, "y2": 240},
+    {"action": "wait", "frames": 60},
+    {"action": "expect_visible", "name": "pg_home", "visible": true},
+    {"action": "expect_visible", "name": "pg_weather_detail", "visible": false},
+    {"action": "screenshot", "file": "weather_home_return.png"}
+  ]
+}

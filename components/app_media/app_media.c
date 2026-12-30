@@ -1289,7 +1289,9 @@ static void handle_command(media_cmd_t *cmd)
         break;
     case MEDIA_CMD_FMO_REFRESH_STATION:
         (void)fmo_send_current();
+        (void)fmo_send_pinned_list();
         (void)fmo_send_station_list();
+        (void)fmo_send_active_list();
         (void)fmo_send_qso_latest();
         fmo_refresh_known_call_count();
         break;
