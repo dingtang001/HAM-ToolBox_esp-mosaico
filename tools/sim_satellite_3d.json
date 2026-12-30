@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "timeout_seconds": 90,
+  "steps": [
+    {"action":"wait","frames":6},
+    {"action":"tap","name":"home_nav_menu"},
+    {"action":"wait","frames":4},
+    {"action":"tap","name":"menu_sat"},
+    {"action":"wait","frames":20},
+    {"action":"expect_visible","name":"pg_sat","visible":true},
+    {"action":"screenshot","file":"01_sat_orbit3d.png"},
+    {"action":"tap","name":"sat_list_open"},
+    {"action":"wait","frames":5},
+    {"action":"expect_visible","name":"pg_sat_list","visible":true},
+    {"action":"screenshot","file":"02_sat_list.png"},
+    {"action":"tap","name":"sat_list0"},
+    {"action":"wait","frames":5},
+    {"action":"expect_visible","name":"pg_sat_detail","visible":true},
+    {"action":"screenshot","file":"03_sat_detail.png"},
+    {"action":"tap","name":"sat_detail_next"},
+    {"action":"wait","frames":4},
+    {"action":"screenshot","file":"04_sat_detail_next.png"},
+    {"action":"tap","name":"sat_detail_back"},
+    {"action":"wait","frames":4},
+    {"action":"expect_visible","name":"pg_sat_list","visible":true},
+    {"action":"tap","name":"sat_list_orbit"},
+    {"action":"wait","frames":5},
+    {"action":"expect_visible","name":"pg_sat","visible":true},
+    {"action":"screenshot","file":"05_sat_orbit_return.png"}
+  ]
+}

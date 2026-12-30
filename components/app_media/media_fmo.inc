@@ -1,6 +1,7 @@
 /* Included by app_media.c: FMO companion-compatible WebSocket monitor. */
 #define FMO_EVENT_CLIENT ((void *)1)
 #define FMO_STATION_CLIENT ((void *)2)
+#define FMO_QSO_COUNT_PAGE_SIZE 30
 
 static void fmo_set_status(const char *text)
 {
@@ -9,22 +10,74 @@ static void fmo_set_status(const char *text)
     unlock_media();
 }
 
-static int fmo_send_current(void)
+static int fmo_send_text(const char *request, int length)
 {
-    char request[128];
-    const int length = ham_fmo_build_station_current(request, sizeof(request));
     if (length < 0 || !s_media.fmo_station_ws) return -1;
     return esp_websocket_client_send_text(s_media.fmo_station_ws, request, length,
                                           pdMS_TO_TICKS(500));
 }
 
-static int fmo_send_qso_latest(void)
+static int fmo_send_current(void)
+{
+    char request[128];
+    const int length = ham_fmo_build_station_current(request, sizeof(request));
+    return fmo_send_text(request, length);
+}
+
+static int fmo_send_station_list(void)
 {
     char request[160];
-    const int length = ham_fmo_build_qso_latest(request, sizeof(request));
-    if (length < 0 || !s_media.fmo_station_ws) return -1;
-    return esp_websocket_client_send_text(s_media.fmo_station_ws, request, length,
-                                          pdMS_TO_TICKS(500));
+    const int length = ham_fmo_build_station_list(request, sizeof(request), 0,
+                                                  HAM_FMO_MAX_REGULAR_STATIONS);
+    return fmo_send_text(request, length);
+}
+
+static int fmo_send_pinned_list(void)
+{
+    char request[160];
+    const int length = ham_fmo_build_pinned_station_list(request, sizeof(request), 0,
+                                                         HAM_FMO_MAX_STATIONS);
+    return fmo_send_text(request, length);
+}
+
+static int fmo_send_set_station(int uid)
+{
+    char request[160];
+    const int length = ham_fmo_build_set_station(request, sizeof(request), uid);
+    return fmo_send_text(request, length);
+}
+
+static int fmo_send_qso_page(unsigned page, unsigned page_size)
+{
+    char request[160];
+    const int length = ham_fmo_build_qso_page(request, sizeof(request), page, page_size);
+    return fmo_send_text(request, length);
+}
+
+static int fmo_send_qso_latest(void)
+{
+    lock_media();
+    s_media.fmo.log_page = 0;
+    s_media.fmo.qso_log_loading = true;
+    unlock_media();
+    const int result = fmo_send_qso_page(0, HAM_FMO_MAX_QSO_LOGS);
+    if (result < 0) {
+        lock_media();
+        s_media.fmo.qso_log_loading = false;
+        unlock_media();
+    }
+    return result;
+}
+
+static void fmo_start_count_scan(void)
+{
+    lock_media();
+    s_media.fmo_count_scanning = true;
+    s_media.fmo_count_page = 0;
+    s_media.fmo_count_total = 0;
+    s_media.fmo.view.qso_count_known = false;
+    unlock_media();
+    (void)fmo_send_qso_page(0, FMO_QSO_COUNT_PAGE_SIZE);
 }
 
 static void fmo_handle_ws_data(bool event_client, esp_websocket_event_data_t *data)
@@ -44,14 +97,67 @@ static void fmo_handle_ws_data(bool event_client, esp_websocket_event_data_t *da
     buf[*used] = '\0';
     const int total = data->payload_len > 0 ? data->payload_len : data->data_len;
     if (data->payload_offset + data->data_len < total) return;
-    lock_media();
-    if (event_client || strstr(buf, "\"type\":\"qso\"") || strstr(buf, "\"type\": \"qso\"")) {
+
+    uint32_t next_count_page = UINT32_MAX;
+    bool refresh_current = false;
+    bool refresh_station_list = false;
+    if (event_client) {
+        lock_media();
+        const uint32_t previous_seq = s_media.fmo.view.callsign_seq;
         ham_fmo_parse_event(&s_media.fmo.view, buf);
+        if (s_media.fmo.view.callsign_seq != previous_seq) {
+            s_media.fmo.callsign_seen_ms = esp_timer_get_time() / 1000;
+        }
+        unlock_media();
     } else {
-        (void)ham_fmo_parse_station(&s_media.fmo.view, buf);
+        const bool is_qso = strstr(buf, "\"type\":\"qso\"") != NULL ||
+                            strstr(buf, "\"type\": \"qso\"") != NULL;
+        if (is_qso) {
+            uint32_t page = 0, page_size = 0, count = 0, reported_total = UINT32_MAX;
+            if (ham_fmo_parse_qso_page_meta(buf, &page, &page_size, &count, &reported_total)) {
+                lock_media();
+                if (s_media.fmo_count_scanning && page_size == FMO_QSO_COUNT_PAGE_SIZE) {
+                    s_media.fmo_count_total += count;
+                    if (reported_total != UINT32_MAX) {
+                        s_media.fmo.view.qso_count = reported_total;
+                        s_media.fmo.view.qso_count_known = true;
+                        s_media.fmo_count_scanning = false;
+                    } else if (count < FMO_QSO_COUNT_PAGE_SIZE) {
+                        s_media.fmo.view.qso_count = s_media.fmo_count_total;
+                        s_media.fmo.view.qso_count_known = true;
+                        s_media.fmo_count_scanning = false;
+                    } else {
+                        s_media.fmo_count_page = page + 1;
+                        next_count_page = page + 1;
+                    }
+                } else {
+                    ham_fmo_parse_event(&s_media.fmo.view, buf);
+                    if (s_media.fmo.log_page == page) {
+                        s_media.fmo.qso_log_loading = false;
+                    }
+                }
+                unlock_media();
+            }
+        } else {
+            lock_media();
+            const bool set_current = strstr(buf, "setCurrentResponse") != NULL;
+            (void)ham_fmo_parse_station(&s_media.fmo.view, buf);
+            if (set_current) {
+                refresh_current = true;
+                refresh_station_list = true;
+            }
+            unlock_media();
+        }
     }
     *used = 0;
-    unlock_media();
+    if (next_count_page != UINT32_MAX) {
+        (void)fmo_send_qso_page(next_count_page, FMO_QSO_COUNT_PAGE_SIZE);
+    }
+    if (refresh_current) (void)fmo_send_current();
+    if (refresh_station_list) {
+        (void)fmo_send_pinned_list();
+        (void)fmo_send_station_list();
+    }
 }
 
 static void fmo_ws_event_handler(void *handler_args, esp_event_base_t base,
@@ -70,12 +176,17 @@ static void fmo_ws_event_handler(void *handler_args, esp_event_base_t base,
         unlock_media();
         if (!event_client) {
             (void)fmo_send_current();
+            (void)fmo_send_pinned_list();
+            (void)fmo_send_station_list();
             (void)fmo_send_qso_latest();
+            fmo_start_count_scan();
         }
     } else if (event_id == WEBSOCKET_EVENT_DISCONNECTED) {
         lock_media();
         if (event_client) s_media.fmo.event_connected = false;
         else s_media.fmo.station_connected = false;
+        s_media.fmo_count_scanning = false;
+        s_media.fmo.qso_log_loading = false;
         copy_text(s_media.fmo.status, sizeof(s_media.fmo.status), "连接断开，正在重连…");
         unlock_media();
     } else if (event_id == WEBSOCKET_EVENT_DATA) {
@@ -100,6 +211,8 @@ static void fmo_stop_clients(void)
     lock_media();
     s_media.fmo.event_connected = false;
     s_media.fmo.station_connected = false;
+    s_media.fmo_count_scanning = false;
+    s_media.fmo.qso_log_loading = false;
     s_media.fmo_event_len = 0;
     s_media.fmo_station_len = 0;
     unlock_media();
@@ -194,6 +307,9 @@ void app_media_fmo_set_host(const char *host)
     lock_media();
     copy_text(s_media.fmo.host, sizeof(s_media.fmo.host), normalized);
     s_media.fmo.configured = normalized[0] != '\0';
+    s_media.fmo.callsign_seen_ms = 0;
+    s_media.fmo.log_page = 0;
+    s_media.fmo.qso_log_loading = false;
     ham_fmo_view_reset(&s_media.fmo.view);
     unlock_media();
     nvs_handle_t nvs;
@@ -216,6 +332,24 @@ void app_media_fmo_refresh_station(void)
 {
     media_cmd_t *cmd = new_command(MEDIA_CMD_FMO_REFRESH_STATION);
     if (cmd) (void)post_command(cmd);
+}
+
+void app_media_fmo_log_page(unsigned page)
+{
+    media_cmd_t *cmd = new_command(MEDIA_CMD_FMO_LOG_PAGE);
+    if (cmd) {
+        cmd->value = (int)page;
+        (void)post_command(cmd);
+    }
+}
+
+void app_media_fmo_select_station(int uid)
+{
+    media_cmd_t *cmd = new_command(MEDIA_CMD_FMO_SET_STATION);
+    if (cmd) {
+        cmd->value = uid;
+        (void)post_command(cmd);
+    }
 }
 
 void app_media_fmo_get(app_media_fmo_t *out)

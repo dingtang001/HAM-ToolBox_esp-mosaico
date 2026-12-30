@@ -1,7 +1,7 @@
 menu "HAM Toolbox media and NMEA"
     config HAM_IMU_GESTURE_ENABLE
-        bool "Use the onboard BMI270 to slide pages on left/right/up/down flings"
-        default y
+        bool "Use the onboard BMI270 for optional IMU page flings"
+        default n
         help
             Samples the BMI270 accelerometer and gyroscope at 40 Hz. A deliberate
             directional fling queues a page transition with a 900 ms cooldown.

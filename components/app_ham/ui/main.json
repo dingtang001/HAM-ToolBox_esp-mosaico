@@ -390,7 +390,7 @@
    "w": 104,
    "h": 22,
    "text": "8 个工具",
-   "font_size": 13,
+   "font_size": 14,
    "fg_color": "#8EA7B5",
    "text_align": "right",
    "overflow": "ellipsis"
@@ -476,7 +476,7 @@
    "w": 200,
    "h": 58,
    "text": "网络广播\n在线音频",
-   "font_size": 14,
+   "font_size": 16,
    "bg_color": "#11232F",
    "fg_color": "#FFB454",
    "radius": 18,
@@ -498,7 +498,7 @@
    "w": 200,
    "h": 58,
    "text": "设置\n位置·网络·音量",
-   "font_size": 14,
+   "font_size": 16,
    "bg_color": "#11232F",
    "fg_color": "#51D6C4",
    "radius": 18,
@@ -520,7 +520,7 @@
    "w": 200,
    "h": 58,
    "text": "考试刷题\nA·B·C 题库",
-   "font_size": 14,
+   "font_size": 16,
    "bg_color": "#11232F",
    "fg_color": "#B59CFF",
    "radius": 18,
@@ -542,7 +542,7 @@
    "w": 200,
    "h": 58,
    "text": "短波传播\n昼夜传播",
-   "font_size": 14,
+   "font_size": 16,
    "bg_color": "#11232F",
    "fg_color": "#66B8FF",
    "radius": 18,
@@ -564,7 +564,7 @@
    "w": 200,
    "h": 58,
    "text": "CW 收发\n编码·解码",
-   "font_size": 14,
+   "font_size": 16,
    "bg_color": "#11232F",
    "fg_color": "#FF7A6B",
    "radius": 18,
@@ -586,7 +586,7 @@
    "w": 200,
    "h": 58,
    "text": "卫星跟踪\n每日星历",
-   "font_size": 14,
+   "font_size": 16,
    "bg_color": "#11232F",
    "fg_color": "#8CDF77",
    "radius": 18,
@@ -608,7 +608,7 @@
    "w": 200,
    "h": 58,
    "text": "SSTV\n接收·发射",
-   "font_size": 14,
+   "font_size": 16,
    "bg_color": "#11232F",
    "fg_color": "#FF8FC7",
    "radius": 18,
@@ -630,7 +630,7 @@
    "w": 200,
    "h": 58,
    "text": "FMO 监控\n局域网状态",
-   "font_size": 14,
+   "font_size": 16,
    "bg_color": "#11232F",
    "fg_color": "#7BD8FF",
    "radius": 18,
@@ -723,9 +723,9 @@
    "type": "button",
    "parent_name": "pg_radio",
    "name": "pg_radio_back",
-   "x": 20,
-   "y": 24,
-   "w": 72,
+   "x": 16,
+   "y": 18,
+   "w": 74,
    "h": 44,
    "text": "< 返回",
    "font_size": 16,
@@ -745,10 +745,10 @@
    "type": "label",
    "parent_name": "pg_radio",
    "name": "pg_radio_title",
-   "x": 104,
-   "y": 26,
-   "w": 350,
-   "h": 42,
+   "x": 100,
+   "y": 20,
+   "w": 240,
+   "h": 38,
    "text": "网络电台",
    "font_size": 26,
    "fg_color": "#F2F7F8",
@@ -759,9 +759,9 @@
    "type": "button",
    "parent_name": "pg_radio",
    "name": "radio_vol_down",
-   "x": 354,
-   "y": 24,
-   "w": 46,
+   "x": 350,
+   "y": 18,
+   "w": 48,
    "h": 44,
    "text": "-",
    "font_size": 24,
@@ -781,9 +781,9 @@
    "type": "button",
    "parent_name": "pg_radio",
    "name": "radio_vol_up",
-   "x": 406,
-   "y": 24,
-   "w": 46,
+   "x": 404,
+   "y": 18,
+   "w": 52,
    "h": 44,
    "text": "+",
    "font_size": 24,
@@ -803,10 +803,10 @@
    "type": "container",
    "parent_name": "pg_radio",
    "name": "radio_card",
-   "x": 24,
-   "y": 80,
-   "w": 432,
-   "h": 120,
+   "x": 20,
+   "y": 78,
+   "w": 440,
+   "h": 124,
    "bg_color": "#11232F",
    "radius": 22,
    "border_color": "#294453",
@@ -816,12 +816,12 @@
    "type": "label",
    "parent_name": "radio_card",
    "name": "radio_name",
-   "x": 18,
-   "y": 12,
-   "w": 396,
-   "h": 34,
+   "x": 16,
+   "y": 10,
+   "w": 408,
+   "h": 36,
    "text": "选择电台或输入 URL",
-   "font_size": 24,
+   "font_size": 22,
    "fg_color": "#F2F7F8",
    "text_align": "left",
    "overflow": "ellipsis",
@@ -833,10 +833,10 @@
    "type": "label",
    "parent_name": "radio_card",
    "name": "radio_url",
-   "x": 18,
-   "y": 46,
-   "w": 396,
-   "h": 34,
+   "x": 16,
+   "y": 48,
+   "w": 408,
+   "h": 30,
    "text": "支持 MP3 / AAC / M4A / WAV 音频流",
    "font_size": 12,
    "fg_color": "#8EA7B5",
@@ -850,12 +850,12 @@
    "type": "label",
    "parent_name": "radio_card",
    "name": "radio_state",
-   "x": 18,
-   "y": 86,
+   "x": 16,
+   "y": 84,
    "w": 300,
-   "h": 24,
+   "h": 26,
    "text": "未播放",
-   "font_size": 14,
+   "font_size": 15,
    "fg_color": "#51D6C4",
    "text_align": "left",
    "overflow": "ellipsis",
@@ -868,12 +868,12 @@
    "type": "label",
    "parent_name": "radio_card",
    "name": "radio_volume",
-   "x": 326,
-   "y": 86,
-   "w": 88,
-   "h": 24,
+   "x": 316,
+   "y": 84,
+   "w": 108,
+   "h": 26,
    "text": "音量 65",
-   "font_size": 14,
+   "font_size": 15,
    "fg_color": "#FFB454",
    "text_align": "right",
    "overflow": "ellipsis",
@@ -885,12 +885,12 @@
    "type": "button",
    "parent_name": "pg_radio",
    "name": "radio_preset0",
-   "x": 24,
-   "y": 212,
-   "w": 432,
-   "h": 44,
+   "x": 20,
+   "y": 210,
+   "w": 140,
+   "h": 58,
    "text": "测试音频 · Espressif MP3",
-   "font_size": 16,
+   "font_size": 15,
    "bg_color": "#11232F",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -902,18 +902,21 @@
      "callback": "radio_preset",
      "arg": 0
     }
+   ],
+   "dynamic": [
+    "text"
    ]
   },
   {
    "type": "button",
    "parent_name": "pg_radio",
    "name": "radio_preset1",
-   "x": 24,
-   "y": 262,
-   "w": 432,
-   "h": 44,
+   "x": 170,
+   "y": 210,
+   "w": 140,
+   "h": 58,
    "text": "SoundHelix 示例电台 1",
-   "font_size": 16,
+   "font_size": 15,
    "bg_color": "#11232F",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -925,18 +928,21 @@
      "callback": "radio_preset",
      "arg": 1
     }
+   ],
+   "dynamic": [
+    "text"
    ]
   },
   {
    "type": "button",
    "parent_name": "pg_radio",
    "name": "radio_preset2",
-   "x": 24,
-   "y": 312,
-   "w": 432,
-   "h": 44,
+   "x": 320,
+   "y": 210,
+   "w": 140,
+   "h": 58,
    "text": "SoundHelix 示例电台 2",
-   "font_size": 16,
+   "font_size": 15,
    "bg_color": "#11232F",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -948,15 +954,18 @@
      "callback": "radio_preset",
      "arg": 2
     }
+   ],
+   "dynamic": [
+    "text"
    ]
   },
   {
    "type": "button",
    "parent_name": "pg_radio",
    "name": "radio_edit",
-   "x": 24,
-   "y": 364,
-   "w": 258,
+   "x": 20,
+   "y": 346,
+   "w": 208,
    "h": 48,
    "text": "自定义 URL…",
    "font_size": 17,
@@ -976,12 +985,12 @@
    "type": "button",
    "parent_name": "pg_radio",
    "name": "radio_toggle",
-   "x": 290,
-   "y": 364,
-   "w": 90,
+   "x": 238,
+   "y": 346,
+   "w": 110,
    "h": 48,
    "text": "播放/暂停",
-   "font_size": 15,
+   "font_size": 16,
    "bg_color": "#51D6C4",
    "fg_color": "#08131B",
    "radius": 13,
@@ -998,12 +1007,12 @@
    "type": "button",
    "parent_name": "pg_radio",
    "name": "radio_stop",
-   "x": 388,
-   "y": 364,
-   "w": 68,
+   "x": 358,
+   "y": 346,
+   "w": 102,
    "h": 48,
    "text": "停止",
-   "font_size": 16,
+   "font_size": 17,
    "bg_color": "#FF7A6B",
    "fg_color": "#08131B",
    "radius": 13,
@@ -1020,12 +1029,12 @@
    "type": "label",
    "parent_name": "pg_radio",
    "name": "radio_hint",
-   "x": 24,
-   "y": 418,
-   "w": 432,
-   "h": 44,
+   "x": 20,
+   "y": 404,
+   "w": 440,
+   "h": 62,
    "text": "设备通过 Wi-Fi 播放直链；自定义地址请以音频扩展名结尾。\n播放时请确认网络已连接且音量合适。",
-   "font_size": 13,
+   "font_size": 14,
    "fg_color": "#8EA7B5",
    "text_align": "left",
    "overflow": "clip",
@@ -1124,7 +1133,7 @@
    "w": 100,
    "h": 36,
    "text": "哈尔滨",
-   "font_size": 14,
+   "font_size": 15,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1147,7 +1156,7 @@
    "w": 100,
    "h": 36,
    "text": "北京",
-   "font_size": 14,
+   "font_size": 15,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1170,7 +1179,7 @@
    "w": 100,
    "h": 36,
    "text": "上海",
-   "font_size": 14,
+   "font_size": 15,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1193,7 +1202,7 @@
    "w": 100,
    "h": 36,
    "text": "广州",
-   "font_size": 14,
+   "font_size": 15,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1216,7 +1225,7 @@
    "w": 100,
    "h": 36,
    "text": "纬度 -0.5",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1238,7 +1247,7 @@
    "w": 100,
    "h": 36,
    "text": "纬度 +0.5",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1260,7 +1269,7 @@
    "w": 100,
    "h": 36,
    "text": "经度 -0.5",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1282,7 +1291,7 @@
    "w": 100,
    "h": 36,
    "text": "经度 +0.5",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1304,7 +1313,7 @@
    "w": 100,
    "h": 36,
    "text": "海拔 -50",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1326,7 +1335,7 @@
    "w": 100,
    "h": 36,
    "text": "海拔 +50",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1348,7 +1357,7 @@
    "w": 100,
    "h": 36,
    "text": "时区 -1",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1370,7 +1379,7 @@
    "w": 100,
    "h": 36,
    "text": "时区 +1",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1405,7 +1414,7 @@
    "w": 410,
    "h": 24,
    "text": "声音与 CW · 音量 65 · 音调 700Hz · 20WPM",
-   "font_size": 14,
+   "font_size": 15,
    "fg_color": "#F2F7F8",
    "text_align": "left",
    "overflow": "ellipsis",
@@ -1422,7 +1431,7 @@
    "w": 66,
    "h": 36,
    "text": "音量 -",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1444,7 +1453,7 @@
    "w": 66,
    "h": 36,
    "text": "音量 +",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1466,7 +1475,7 @@
    "w": 66,
    "h": 36,
    "text": "音调 -",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1488,7 +1497,7 @@
    "w": 66,
    "h": 36,
    "text": "音调 +",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1510,7 +1519,7 @@
    "w": 66,
    "h": 36,
    "text": "速度 -",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1532,7 +1541,7 @@
    "w": 66,
    "h": 36,
    "text": "速度 +",
-   "font_size": 13,
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -1554,7 +1563,7 @@
    "w": 412,
    "h": 30,
    "text": "GPS：未启用串口 NMEA",
-   "font_size": 14,
+   "font_size": 15,
    "fg_color": "#51D6C4",
    "text_align": "left",
    "overflow": "ellipsis",
@@ -1571,7 +1580,7 @@
    "w": 432,
    "h": 48,
    "text": "位置与参数即时保存。未收到 NMEA 定位时，\n太阳能传播、天气与卫星预测使用上方坐标。",
-   "font_size": 13,
+   "font_size": 14,
    "fg_color": "#8EA7B5",
    "text_align": "left",
    "overflow": "ellipsis",
@@ -1879,247 +1888,10 @@
    "type": "button",
    "parent_name": "pg_exam_quiz",
    "name": "quiz_back",
-   "x": 18,
-   "y": 22,
+   "x": 16,
+   "y": 14,
    "w": 70,
    "h": 42,
-   "text": "< 返回",
-   "font_size": 15,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "back"
-    }
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_title",
-   "x": 98,
-   "y": 24,
-   "w": 240,
-   "h": 36,
-   "text": "A 类练习",
-   "font_size": 22,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_progress",
-   "x": 332,
-   "y": 30,
-   "w": 128,
-   "h": 26,
-   "text": "1 / 683",
-   "font_size": 15,
-   "fg_color": "#8EA7B5",
-   "text_align": "right",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_prompt",
-   "x": 24,
-   "y": 70,
-   "w": 432,
-   "h": 106,
-   "text": "正在载入题目…",
-   "font_size": 15,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "clip",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_feedback",
-   "x": 24,
-   "y": 176,
-   "w": 432,
-   "h": 24,
-   "text": "",
-   "font_size": 14,
-   "fg_color": "#51D6C4",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text",
-    "color"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_opt0",
-   "x": 20,
-   "y": 202,
-   "w": 440,
-   "h": 46,
-   "text": "A. —",
-   "font_size": 14,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_option",
-     "arg": 0
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_opt1",
-   "x": 20,
-   "y": 254,
-   "w": 440,
-   "h": 46,
-   "text": "B. —",
-   "font_size": 14,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_option",
-     "arg": 1
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_opt2",
-   "x": 20,
-   "y": 306,
-   "w": 440,
-   "h": 46,
-   "text": "C. —",
-   "font_size": 14,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_option",
-     "arg": 2
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_opt3",
-   "x": 20,
-   "y": 358,
-   "w": 440,
-   "h": 46,
-   "text": "D. —",
-   "font_size": 14,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_option",
-     "arg": 3
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_action",
-   "x": 120,
-   "y": 412,
-   "w": 240,
-   "h": 46,
-   "text": "提交答案",
-   "font_size": 18,
-   "bg_color": "#FFB454",
-   "fg_color": "#08131B",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_action"
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "root",
-   "name": "pg_shortwave",
-   "x": 0,
-   "y": 0,
-   "w": 480,
-   "h": 480,
-   "bind": "pg_shortwave",
-   "bind_target": "visible",
-   "bg_color": "#08131B",
-   "hidden": true,
-   "dynamic": [
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_shortwave",
-   "name": "pg_shortwave_back",
-   "x": 20,
-   "y": 24,
-   "w": 72,
-   "h": 44,
    "text": "< 返回",
    "font_size": 16,
    "bg_color": "#162E3B",
@@ -2136,75 +1908,15 @@
   },
   {
    "type": "label",
-   "parent_name": "pg_shortwave",
-   "name": "pg_shortwave_title",
-   "x": 104,
-   "y": 26,
-   "w": 350,
-   "h": 42,
-   "text": "短波传播",
-   "font_size": 26,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_shortwave",
-   "name": "sw_prev",
-   "x": 350,
-   "y": 24,
-   "w": 48,
-   "h": 44,
-   "text": "<",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_title",
+   "x": 94,
+   "y": 16,
+   "w": 220,
+   "h": 36,
+   "text": "A 类练习",
    "font_size": 24,
-   "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "sw_page",
-     "arg": 0
-    }
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_shortwave",
-   "name": "sw_next",
-   "x": 406,
-   "y": 24,
-   "w": 48,
-   "h": 44,
-   "text": ">",
-   "font_size": 24,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "sw_page",
-     "arg": 1
-    }
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_shortwave",
-   "name": "sw_summary",
-   "x": 24,
-   "y": 78,
-   "w": 432,
-   "h": 26,
-   "text": "哈尔滨 · 当前太阳高度 — · 当地 14:28",
-   "font_size": 14,
-   "fg_color": "#FFB454",
    "text_align": "left",
    "overflow": "ellipsis",
    "dynamic": [
@@ -2212,547 +1924,197 @@
    ]
   },
   {
-   "type": "button",
-   "parent_name": "pg_shortwave",
-   "name": "sw_row0",
-   "x": 24,
-   "y": 108,
-   "w": 432,
-   "h": 38,
-   "text": "波段 1",
-   "font_size": 15,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "sw_row",
-     "arg": 0
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_shortwave",
-   "name": "sw_row1",
-   "x": 24,
-   "y": 151,
-   "w": 432,
-   "h": 38,
-   "text": "波段 2",
-   "font_size": 15,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "sw_row",
-     "arg": 1
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_shortwave",
-   "name": "sw_row2",
-   "x": 24,
-   "y": 194,
-   "w": 432,
-   "h": 38,
-   "text": "波段 3",
-   "font_size": 15,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "sw_row",
-     "arg": 2
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_shortwave",
-   "name": "sw_row3",
-   "x": 24,
-   "y": 237,
-   "w": 432,
-   "h": 38,
-   "text": "波段 4",
-   "font_size": 15,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "sw_row",
-     "arg": 3
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_shortwave",
-   "name": "sw_row4",
-   "x": 24,
-   "y": 280,
-   "w": 432,
-   "h": 38,
-   "text": "波段 5",
-   "font_size": 15,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "sw_row",
-     "arg": 4
-    }
-   ],
+   "type": "label",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_progress",
+   "x": 314,
+   "y": 20,
+   "w": 148,
+   "h": 30,
+   "text": "1 / 683",
+   "font_size": 17,
+   "fg_color": "#8EA7B5",
+   "text_align": "right",
+   "overflow": "ellipsis",
    "dynamic": [
     "text"
    ]
   },
   {
    "type": "label",
-   "parent_name": "pg_shortwave",
-   "name": "sw_detail",
-   "x": 24,
-   "y": 330,
-   "w": 432,
-   "h": 62,
-   "text": "选择波段查看传播说明",
-   "font_size": 14,
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_prompt",
+   "x": 20,
+   "y": 62,
+   "w": 440,
+   "h": 112,
+   "text": "正在载入题目…",
+   "font_size": 20,
    "fg_color": "#F2F7F8",
    "text_align": "left",
    "overflow": "clip",
    "dynamic": [
-    "text"
-   ],
-   "bg_color": "#11232F",
-   "radius": 14
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar0",
-   "x": 61,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar1",
-   "x": 76,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar2",
-   "x": 91,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar3",
-   "x": 106,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar4",
-   "x": 121,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar5",
-   "x": 136,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar6",
-   "x": 151,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar7",
-   "x": 166,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar8",
-   "x": 181,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar9",
-   "x": 196,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar10",
-   "x": 211,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar11",
-   "x": 226,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar12",
-   "x": 241,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar13",
-   "x": 256,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar14",
-   "x": 271,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar15",
-   "x": 286,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar16",
-   "x": 301,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar17",
-   "x": 316,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar18",
-   "x": 331,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar19",
-   "x": 346,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar20",
-   "x": 361,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar21",
-   "x": 376,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar22",
-   "x": 391,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_shortwave",
-   "name": "sw_bar23",
-   "x": 406,
-   "y": 400,
-   "w": 13,
-   "h": 32,
-   "bg_color": "#24394A",
-   "radius": 3,
-   "dynamic": [
-    "bg_color"
+    "text",
+    "visible"
    ]
   },
   {
    "type": "label",
-   "parent_name": "pg_shortwave",
-   "name": "sw_hour00",
-   "x": 48,
-   "y": 436,
-   "w": 40,
-   "h": 18,
-   "text": "00",
-   "font_size": 11,
-   "fg_color": "#8EA7B5",
-   "text_align": "center",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_shortwave",
-   "name": "sw_hour12",
-   "x": 218,
-   "y": 436,
-   "w": 40,
-   "h": 18,
-   "text": "12",
-   "font_size": 11,
-   "fg_color": "#8EA7B5",
-   "text_align": "center",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_shortwave",
-   "name": "sw_hour24",
-   "x": 402,
-   "y": 436,
-   "w": 40,
-   "h": 18,
-   "text": "24",
-   "font_size": 11,
-   "fg_color": "#8EA7B5",
-   "text_align": "center",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_shortwave",
-   "name": "sw_footer",
-   "x": 24,
-   "y": 454,
-   "w": 432,
-   "h": 18,
-   "text": "青绿 良好 · 琥珀 一般 · 深蓝 差",
-   "font_size": 11,
-   "fg_color": "#8EA7B5",
-   "text_align": "center",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_feedback",
+   "x": 20,
+   "y": 166,
+   "w": 440,
+   "h": 24,
+   "text": "",
+   "font_size": 15,
+   "fg_color": "#51D6C4",
+   "text_align": "left",
    "overflow": "ellipsis",
    "dynamic": [
-    "text"
+    "text",
+    "color",
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_opt0",
+   "x": 16,
+   "y": 196,
+   "w": 448,
+   "h": 45,
+   "text": "A. —",
+   "font_size": 17,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "quiz_option",
+     "arg": 0
+    }
+   ],
+   "dynamic": [
+    "text",
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_opt1",
+   "x": 16,
+   "y": 245,
+   "w": 448,
+   "h": 45,
+   "text": "B. —",
+   "font_size": 17,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "quiz_option",
+     "arg": 1
+    }
+   ],
+   "dynamic": [
+    "text",
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_opt2",
+   "x": 16,
+   "y": 294,
+   "w": 448,
+   "h": 45,
+   "text": "C. —",
+   "font_size": 17,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "quiz_option",
+     "arg": 2
+    }
+   ],
+   "dynamic": [
+    "text",
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_opt3",
+   "x": 16,
+   "y": 343,
+   "w": 448,
+   "h": 45,
+   "text": "D. —",
+   "font_size": 17,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "quiz_option",
+     "arg": 3
+    }
+   ],
+   "dynamic": [
+    "text",
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_action",
+   "x": 120,
+   "y": 400,
+   "w": 240,
+   "h": 44,
+   "text": "提交答案",
+   "font_size": 19,
+   "bg_color": "#FFB454",
+   "fg_color": "#08131B",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "quiz_action"
+    }
+   ],
+   "dynamic": [
+    "text",
+    "x",
+    "y"
    ]
   },
   {
@@ -3303,10 +2665,10 @@
    "name": "sat_header",
    "x": 90,
    "y": 26,
-   "w": 156,
+   "w": 120,
    "h": 38,
-   "text": "卫星跟踪",
-   "font_size": 24,
+   "text": "轨道 3D",
+   "font_size": 22,
    "fg_color": "#F2F7F8",
    "text_align": "left",
    "overflow": "ellipsis"
@@ -3314,13 +2676,13 @@
   {
    "type": "button",
    "parent_name": "pg_sat",
-   "name": "sat_prev",
-   "x": 250,
+   "name": "sat_list_open",
+   "x": 212,
    "y": 24,
-   "w": 40,
+   "w": 82,
    "h": 42,
-   "text": "<",
-   "font_size": 22,
+   "text": "列表 ↓",
+   "font_size": 14,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -3329,46 +2691,22 @@
     {
      "event": "click",
      "action": "call",
-     "callback": "sat_select",
-     "arg": 0
+     "callback": "sat_list_open"
     }
    ]
   },
   {
    "type": "button",
    "parent_name": "pg_sat",
-   "name": "sat_next",
-   "x": 294,
-   "y": 24,
-   "w": 40,
-   "h": 42,
-   "text": ">",
-   "font_size": 22,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "sat_select",
-     "arg": 1
-    }
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_sat",
-   "name": "sat_search_open",
-   "x": 340,
+   "name": "sat_search_btn",
+   "x": 300,
    "y": 24,
    "w": 68,
    "h": 42,
    "text": "检索",
    "font_size": 14,
-   "bg_color": "#8CDF77",
-   "fg_color": "#08131B",
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
    "radius": 13,
    "text_align": "center",
    "events": [
@@ -3382,14 +2720,14 @@
   {
    "type": "button",
    "parent_name": "pg_sat",
-   "name": "sat_refresh",
-   "x": 414,
+   "name": "sat_refresh_btn",
+   "x": 374,
    "y": 24,
-   "w": 50,
+   "w": 90,
    "h": 42,
    "text": "更新",
-   "font_size": 12,
-   "bg_color": "#51D6C4",
+   "font_size": 14,
+   "bg_color": "#8CDF77",
    "fg_color": "#08131B",
    "radius": 13,
    "text_align": "center",
@@ -3423,7 +2761,7 @@
    "parent_name": "pg_sat",
    "name": "sat_sky",
    "x": 24,
-   "y": 110,
+   "y": 112,
    "w": 190,
    "h": 190,
    "image": "images/sat_sky.png",
@@ -3490,7 +2828,7 @@
    "y": 212,
    "w": 230,
    "h": 36,
-   "text": "",
+   "text": "关注卫星优先绘制",
    "font_size": 13,
    "fg_color": "#8EA7B5",
    "text_align": "left",
@@ -3507,7 +2845,7 @@
    "y": 248,
    "w": 230,
    "h": 36,
-   "text": "",
+   "text": "下滑进入过境列表",
    "font_size": 13,
    "fg_color": "#8EA7B5",
    "text_align": "left",
@@ -3524,7 +2862,7 @@
    "y": 286,
    "w": 230,
    "h": 22,
-   "text": "过境时间均为当地时间",
+   "text": "过境时刻为当地时间",
    "font_size": 12,
    "fg_color": "#8EA7B5",
    "text_align": "left",
@@ -3605,7 +2943,610 @@
    "y": 424,
    "w": 432,
    "h": 40,
-   "text": "简化 J2/开普勒模型：用于规划过境，精确跟踪请连接 NMEA。\n圆环：外圈地平线，上北下南，中心天顶。",
+   "text": "三维简化轨道：优先绘制关注卫星，当前卫星高亮。\n中央区域下滑查看关注列表，点击列表项进入详情。",
+   "font_size": 12,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "clip",
+   "bg_color": "#11232F",
+   "radius": 12
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
+   "name": "pg_sat_list",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_sat_list",
+   "bind_target": "visible",
+   "bg_color": "#08131B",
+   "hidden": true,
+   "dynamic": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list_back",
+   "x": 16,
+   "y": 20,
+   "w": 64,
+   "h": 42,
+   "text": "< 返回",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "back"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list_title",
+   "x": 88,
+   "y": 22,
+   "w": 150,
+   "h": 38,
+   "text": "关注卫星",
+   "font_size": 24,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip"
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list_orbit",
+   "x": 352,
+   "y": 20,
+   "w": 112,
+   "h": 42,
+   "text": "3D ↑",
+   "font_size": 15,
+   "bg_color": "#51D6C4",
+   "fg_color": "#08131B",
+   "radius": 13,
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_orbit_open"
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list0",
+   "x": 20,
+   "y": 76,
+   "w": 440,
+   "h": 50,
+   "text": "",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_list_pick",
+     "arg": 0
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list1",
+   "x": 20,
+   "y": 134,
+   "w": 440,
+   "h": 50,
+   "text": "",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_list_pick",
+     "arg": 1
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list2",
+   "x": 20,
+   "y": 192,
+   "w": 440,
+   "h": 50,
+   "text": "",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_list_pick",
+     "arg": 2
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list3",
+   "x": 20,
+   "y": 250,
+   "w": 440,
+   "h": 50,
+   "text": "",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_list_pick",
+     "arg": 3
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list4",
+   "x": 20,
+   "y": 308,
+   "w": 440,
+   "h": 50,
+   "text": "",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_list_pick",
+     "arg": 4
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list_prev",
+   "x": 20,
+   "y": 380,
+   "w": 100,
+   "h": 42,
+   "text": "上一页",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_list_page",
+     "arg": 0
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list_page_label",
+   "x": 130,
+   "y": 384,
+   "w": 220,
+   "h": 34,
+   "text": "第 1 页",
+   "font_size": 15,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list_next",
+   "x": 360,
+   "y": 380,
+   "w": 100,
+   "h": 42,
+   "text": "下一页",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_list_page",
+     "arg": 1
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_list",
+   "name": "sat_list_hint",
+   "x": 20,
+   "y": 430,
+   "w": 440,
+   "h": 40,
+   "text": "按到达头顶的时间排序；点击进入卫星详情。\n中央区域上滑返回 3D 轨道。",
+   "font_size": 12,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "clip",
+   "bg_color": "#11232F",
+   "radius": 12
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
+   "name": "pg_sat_detail",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_sat_detail",
+   "bind_target": "visible",
+   "bg_color": "#08131B",
+   "hidden": true,
+   "dynamic": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_back",
+   "x": 16,
+   "y": 20,
+   "w": 64,
+   "h": 42,
+   "text": "< 返回",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "back"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_header",
+   "x": 88,
+   "y": 22,
+   "w": 190,
+   "h": 38,
+   "text": "卫星详情",
+   "font_size": 24,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip"
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_prev",
+   "x": 330,
+   "y": 20,
+   "w": 54,
+   "h": 42,
+   "text": "<",
+   "font_size": 20,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_select",
+     "arg": 0
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_next",
+   "x": 394,
+   "y": 20,
+   "w": 54,
+   "h": 42,
+   "text": ">",
+   "font_size": 20,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sat_select",
+     "arg": 1
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_name",
+   "x": 24,
+   "y": 72,
+   "w": 432,
+   "h": 32,
+   "text": "ISS (ZARYA)",
+   "font_size": 22,
+   "fg_color": "#8CDF77",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_azel",
+   "x": 24,
+   "y": 108,
+   "w": 432,
+   "h": 28,
+   "text": "方位 — · 仰角 —",
+   "font_size": 18,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_state",
+   "x": 24,
+   "y": 140,
+   "w": 432,
+   "h": 28,
+   "text": "正在计算…",
+   "font_size": 17,
+   "fg_color": "#51D6C4",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_pass0",
+   "x": 24,
+   "y": 178,
+   "w": 432,
+   "h": 38,
+   "text": "读取下一次过境…",
+   "font_size": 15,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_pass1",
+   "x": 24,
+   "y": 222,
+   "w": 432,
+   "h": 38,
+   "text": "",
+   "font_size": 15,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_pass2",
+   "x": 24,
+   "y": 266,
+   "w": 432,
+   "h": 38,
+   "text": "",
+   "font_size": 15,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_time",
+   "x": 24,
+   "y": 308,
+   "w": 432,
+   "h": 22,
+   "text": "过境时间均为当地时间",
+   "font_size": 12,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_info_card",
+   "x": 24,
+   "y": 338,
+   "w": 432,
+   "h": 96,
+   "bg_color": "#11232F",
+   "radius": 18,
+   "border_color": "#294453",
+   "border_width": 1
+  },
+  {
+   "type": "label",
+   "parent_name": "sat_detail_info_card",
+   "name": "sat_detail_info",
+   "x": 14,
+   "y": 8,
+   "w": 404,
+   "h": 32,
+   "text": "FM · 下行 — · 上行 —",
+   "font_size": 15,
+   "fg_color": "#51D6C4",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "sat_detail_info_card",
+   "name": "sat_detail_ephem",
+   "x": 14,
+   "y": 42,
+   "w": 404,
+   "h": 22,
+   "text": "星历：内置快照",
+   "font_size": 12,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "sat_detail_info_card",
+   "name": "sat_detail_location",
+   "x": 14,
+   "y": 66,
+   "w": 404,
+   "h": 22,
+   "text": "观测点：哈尔滨 45.80°N 126.53°E",
+   "font_size": 12,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_sat_detail",
+   "name": "sat_detail_footer",
+   "x": 24,
+   "y": 440,
+   "w": 432,
+   "h": 30,
+   "text": "简化 J2/开普勒模型，用于规划过境；精确跟踪请连接 NMEA。",
    "font_size": 12,
    "fg_color": "#8EA7B5",
    "text_align": "left",
@@ -3936,10 +3877,10 @@
    "type": "button",
    "parent_name": "pg_sstv",
    "name": "pg_sstv_back",
-   "x": 20,
-   "y": 24,
-   "w": 72,
-   "h": 44,
+   "x": 16,
+   "y": 16,
+   "w": 74,
+   "h": 42,
    "text": "< 返回",
    "font_size": 16,
    "bg_color": "#162E3B",
@@ -3958,10 +3899,10 @@
    "type": "label",
    "parent_name": "pg_sstv",
    "name": "pg_sstv_title",
-   "x": 104,
-   "y": 26,
-   "w": 350,
-   "h": 42,
+   "x": 100,
+   "y": 18,
+   "w": 356,
+   "h": 38,
    "text": "SSTV 收发",
    "font_size": 26,
    "fg_color": "#F2F7F8",
@@ -3972,10 +3913,10 @@
    "type": "label",
    "parent_name": "pg_sstv",
    "name": "sstv_status",
-   "x": 24,
-   "y": 78,
-   "w": 432,
-   "h": 26,
+   "x": 20,
+   "y": 58,
+   "w": 440,
+   "h": 24,
    "text": "Robot36 · 等待操作",
    "font_size": 15,
    "fg_color": "#FFB454",
@@ -3991,7 +3932,7 @@
    "parent_name": "pg_sstv",
    "name": "sstv_canvas",
    "x": 80,
-   "y": 108,
+   "y": 84,
    "w": 320,
    "h": 240,
    "image": "images/sstv_placeholder.png",
@@ -4003,11 +3944,11 @@
    "parent_name": "pg_sstv",
    "name": "sstv_rx_toggle",
    "x": 20,
-   "y": 358,
-   "w": 136,
+   "y": 330,
+   "w": 212,
    "h": 46,
    "text": "开始接收",
-   "font_size": 16,
+   "font_size": 17,
    "bg_color": "#51D6C4",
    "fg_color": "#08131B",
    "radius": 13,
@@ -4027,12 +3968,12 @@
    "type": "button",
    "parent_name": "pg_sstv",
    "name": "sstv_tx",
-   "x": 164,
-   "y": 358,
-   "w": 136,
+   "x": 248,
+   "y": 330,
+   "w": 212,
    "h": 46,
    "text": "发射图像",
-   "font_size": 16,
+   "font_size": 17,
    "bg_color": "#FFB454",
    "fg_color": "#08131B",
    "radius": 13,
@@ -4049,12 +3990,12 @@
    "type": "button",
    "parent_name": "pg_sstv",
    "name": "sstv_stop",
-   "x": 308,
-   "y": 358,
-   "w": 152,
+   "x": 248,
+   "y": 382,
+   "w": 212,
    "h": 46,
    "text": "停止",
-   "font_size": 16,
+   "font_size": 17,
    "bg_color": "#FF7A6B",
    "fg_color": "#08131B",
    "radius": 13,
@@ -4071,330 +4012,11 @@
    "type": "label",
    "parent_name": "pg_sstv",
    "name": "sstv_info",
-   "x": 24,
-   "y": 414,
-   "w": 432,
-   "h": 48,
+   "x": 20,
+   "y": 434,
+   "w": 440,
+   "h": 40,
    "text": "接收使用板载麦克风；发射使用最近一次完整接收图。\n没有接收图时发射内置 CQ 测试图案。",
-   "font_size": 13,
-   "fg_color": "#8EA7B5",
-   "text_align": "left",
-   "overflow": "clip",
-   "dynamic": [
-    "text"
-   ],
-   "bg_color": "#11232F",
-   "radius": 12
-  },
-  {
-   "type": "container",
-   "parent_name": "root",
-   "name": "pg_fmo",
-   "x": 0,
-   "y": 0,
-   "w": 480,
-   "h": 480,
-   "bind": "pg_fmo",
-   "bind_target": "visible",
-   "bg_color": "#08131B",
-   "hidden": true,
-   "dynamic": [
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_fmo",
-   "name": "pg_fmo_back",
-   "x": 20,
-   "y": 24,
-   "w": 72,
-   "h": 44,
-   "text": "< 返回",
-   "font_size": 16,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "back"
-    }
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_fmo",
-   "name": "pg_fmo_title",
-   "x": 104,
-   "y": 26,
-   "w": 350,
-   "h": 42,
-   "text": "FMO 监控",
-   "font_size": 26,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_fmo",
-   "name": "fmo_main_card",
-   "x": 20,
-   "y": 80,
-   "w": 440,
-   "h": 134,
-   "bg_color": "#11232F",
-   "radius": 20,
-   "border_color": "#294453",
-   "border_width": 1
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_main_card",
-   "name": "fmo_host",
-   "x": 16,
-   "y": 10,
-   "w": 408,
-   "h": 22,
-   "text": "主机：未配置",
-   "font_size": 13,
-   "fg_color": "#8EA7B5",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_main_card",
-   "name": "fmo_conn",
-   "x": 16,
-   "y": 34,
-   "w": 250,
-   "h": 24,
-   "text": "等待配置",
-   "font_size": 14,
-   "fg_color": "#51D6C4",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text",
-    "color"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_main_card",
-   "name": "fmo_grid",
-   "x": 280,
-   "y": 34,
-   "w": 144,
-   "h": 24,
-   "text": "网格 —",
-   "font_size": 14,
-   "fg_color": "#8EA7B5",
-   "text_align": "right",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_main_card",
-   "name": "fmo_current",
-   "x": 16,
-   "y": 62,
-   "w": 250,
-   "h": 56,
-   "text": "无通联",
-   "font_size": 38,
-   "fg_color": "#FFB454",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_main_card",
-   "name": "fmo_speaking",
-   "x": 270,
-   "y": 76,
-   "w": 154,
-   "h": 30,
-   "text": "空闲",
-   "font_size": 18,
-   "fg_color": "#8EA7B5",
-   "text_align": "right",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text",
-    "color"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_fmo",
-   "name": "fmo_stats_card",
-   "x": 20,
-   "y": 224,
-   "w": 440,
-   "h": 126,
-   "bg_color": "#11232F",
-   "radius": 20,
-   "border_color": "#294453",
-   "border_width": 1
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stats_card",
-   "name": "fmo_last",
-   "x": 16,
-   "y": 10,
-   "w": 408,
-   "h": 28,
-   "text": "上次呼号：—",
-   "font_size": 18,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stats_card",
-   "name": "fmo_station",
-   "x": 16,
-   "y": 44,
-   "w": 408,
-   "h": 26,
-   "text": "当前站点：—",
-   "font_size": 16,
-   "fg_color": "#51D6C4",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stats_card",
-   "name": "fmo_qso",
-   "x": 16,
-   "y": 76,
-   "w": 408,
-   "h": 24,
-   "text": "QSO：— · 事件：0",
-   "font_size": 14,
-   "fg_color": "#8EA7B5",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stats_card",
-   "name": "fmo_endpoint",
-   "x": 16,
-   "y": 100,
-   "w": 408,
-   "h": 20,
-   "text": "协议：/events + /ws",
-   "font_size": 12,
-   "fg_color": "#8EA7B5",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_fmo",
-   "name": "fmo_edit_host",
-   "x": 20,
-   "y": 360,
-   "w": 170,
-   "h": 46,
-   "text": "编辑主机",
-   "font_size": 16,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "fmo_edit_host"
-    }
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_fmo",
-   "name": "fmo_reconnect",
-   "x": 198,
-   "y": 360,
-   "w": 110,
-   "h": 46,
-   "text": "重连",
-   "font_size": 16,
-   "bg_color": "#51D6C4",
-   "fg_color": "#08131B",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "fmo_reconnect"
-    }
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_fmo",
-   "name": "fmo_station_refresh",
-   "x": 316,
-   "y": 360,
-   "w": 144,
-   "h": 46,
-   "text": "刷新站点",
-   "font_size": 16,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "fmo_station_refresh"
-    }
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_fmo",
-   "name": "fmo_hint",
-   "x": 24,
-   "y": 416,
-   "w": 432,
-   "h": 46,
-   "text": "兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议。\n在设置中填写同一局域网的 FMO 主机 IP 或域名。",
    "font_size": 13,
    "fg_color": "#8EA7B5",
    "text_align": "left",
@@ -4857,6 +4479,57 @@
    ],
    "dynamic": [
     "text"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
+   "name": "pg_shortwave_detail",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_shortwave_detail",
+   "bind_target": "visible",
+   "hidden": true,
+   "bg_color": "#08131B",
+   "dynamic": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
+   "name": "pg_fmo_servers",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_fmo_servers",
+   "bind_target": "visible",
+   "hidden": true,
+   "bg_color": "#08131B",
+   "dynamic": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
+   "name": "pg_fmo_logs",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_fmo_logs",
+   "bind_target": "visible",
+   "hidden": true,
+   "bg_color": "#08131B",
+   "dynamic": [
+    "x",
+    "y"
    ]
   },
   {
@@ -5888,6 +5561,1847 @@
      "callback": "kb_done"
     }
    ]
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
+   "name": "pg_shortwave",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_shortwave",
+   "bind_target": "visible",
+   "hidden": true,
+   "bg_color": "#08131B",
+   "dynamic": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "pg_shortwave_back",
+   "x": 16,
+   "y": 18,
+   "w": 76,
+   "h": 44,
+   "text": "< 返回",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "back"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave",
+   "name": "pg_shortwave_title",
+   "x": 100,
+   "y": 20,
+   "w": 228,
+   "h": 38,
+   "text": "短波传播",
+   "font_size": 26,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "sw_prev",
+   "x": 340,
+   "y": 18,
+   "w": 50,
+   "h": 44,
+   "text": "<",
+   "font_size": 26,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sw_page",
+     "arg": 0
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "sw_next",
+   "x": 400,
+   "y": 18,
+   "w": 56,
+   "h": 44,
+   "text": ">",
+   "font_size": 26,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sw_page",
+     "arg": 1
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave",
+   "name": "sw_summary",
+   "x": 24,
+   "y": 68,
+   "w": 432,
+   "h": 26,
+   "text": "",
+   "font_size": 15,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "sw_card0",
+   "x": 20,
+   "y": 100,
+   "w": 212,
+   "h": 112,
+   "text": "",
+   "font_size": 30,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 18,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sw_band_click",
+     "arg": 0
+    }
+   ],
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "sw_card1",
+   "x": 248,
+   "y": 100,
+   "w": 212,
+   "h": 112,
+   "text": "",
+   "font_size": 30,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 18,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sw_band_click",
+     "arg": 1
+    }
+   ],
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "sw_card2",
+   "x": 20,
+   "y": 222,
+   "w": 212,
+   "h": 112,
+   "text": "",
+   "font_size": 30,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 18,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sw_band_click",
+     "arg": 2
+    }
+   ],
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "sw_card3",
+   "x": 248,
+   "y": 222,
+   "w": 212,
+   "h": 112,
+   "text": "",
+   "font_size": 30,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 18,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sw_band_click",
+     "arg": 3
+    }
+   ],
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "sw_card4",
+   "x": 20,
+   "y": 344,
+   "w": 212,
+   "h": 112,
+   "text": "",
+   "font_size": 30,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 18,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sw_band_click",
+     "arg": 4
+    }
+   ],
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave",
+   "name": "sw_card5",
+   "x": 248,
+   "y": 344,
+   "w": 212,
+   "h": 112,
+   "text": "",
+   "font_size": 30,
+   "bg_color": "#11232F",
+   "fg_color": "#F2F7F8",
+   "radius": 18,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sw_band_click",
+     "arg": 5
+    }
+   ],
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_shortwave_detail",
+   "name": "pg_shortwave_detail_back",
+   "x": 16,
+   "y": 18,
+   "w": 76,
+   "h": 44,
+   "text": "< 返回",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "back"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave_detail",
+   "name": "sw_detail_title",
+   "x": 100,
+   "y": 20,
+   "w": 230,
+   "h": 38,
+   "text": "20m",
+   "font_size": 24,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave_detail",
+   "name": "sw_detail_state",
+   "x": 336,
+   "y": 24,
+   "w": 128,
+   "h": 30,
+   "text": "当前 良",
+   "font_size": 18,
+   "fg_color": "#FFB454",
+   "text_align": "right",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave_detail",
+   "name": "sw_detail_range",
+   "x": 24,
+   "y": 66,
+   "w": 432,
+   "h": 30,
+   "text": "",
+   "font_size": 20,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave_detail",
+   "name": "sw_detail_usage",
+   "x": 24,
+   "y": 98,
+   "w": 432,
+   "h": 28,
+   "text": "",
+   "font_size": 16,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_shortwave_detail",
+   "name": "sw_chart_card",
+   "x": 20,
+   "y": 134,
+   "w": 440,
+   "h": 164,
+   "bg_color": "#11232F",
+   "radius": 18
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar0",
+   "x": 30,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar1",
+   "x": 46,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar2",
+   "x": 62,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar3",
+   "x": 78,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar4",
+   "x": 94,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar5",
+   "x": 110,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar6",
+   "x": 126,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar7",
+   "x": 142,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar8",
+   "x": 158,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar9",
+   "x": 174,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar10",
+   "x": 190,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar11",
+   "x": 206,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar12",
+   "x": 222,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar13",
+   "x": 238,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar14",
+   "x": 254,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar15",
+   "x": 270,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar16",
+   "x": 286,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar17",
+   "x": 302,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar18",
+   "x": 318,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar19",
+   "x": 334,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar20",
+   "x": 350,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar21",
+   "x": 366,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar22",
+   "x": 382,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "sw_chart_card",
+   "name": "sw_bar23",
+   "x": 398,
+   "y": 38,
+   "w": 12,
+   "h": 72,
+   "bg_color": "#24394A",
+   "radius": 4,
+   "dynamic": [
+    "bg_color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "sw_chart_card",
+   "name": "sw_hour00",
+   "x": 24,
+   "y": 122,
+   "w": 40,
+   "h": 24,
+   "text": "00",
+   "font_size": 13,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "clip"
+  },
+  {
+   "type": "label",
+   "parent_name": "sw_chart_card",
+   "name": "sw_hour06",
+   "x": 112,
+   "y": 122,
+   "w": 40,
+   "h": 24,
+   "text": "06",
+   "font_size": 13,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "clip"
+  },
+  {
+   "type": "label",
+   "parent_name": "sw_chart_card",
+   "name": "sw_hour12",
+   "x": 204,
+   "y": 122,
+   "w": 40,
+   "h": 24,
+   "text": "12",
+   "font_size": 13,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "clip"
+  },
+  {
+   "type": "label",
+   "parent_name": "sw_chart_card",
+   "name": "sw_hour18",
+   "x": 296,
+   "y": 122,
+   "w": 40,
+   "h": 24,
+   "text": "18",
+   "font_size": 13,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "clip"
+  },
+  {
+   "type": "label",
+   "parent_name": "sw_chart_card",
+   "name": "sw_hour24",
+   "x": 386,
+   "y": 122,
+   "w": 40,
+   "h": 24,
+   "text": "24",
+   "font_size": 13,
+   "fg_color": "#8EA7B5",
+   "text_align": "right",
+   "overflow": "clip"
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave_detail",
+   "name": "sw_detail_now",
+   "x": 24,
+   "y": 306,
+   "w": 432,
+   "h": 34,
+   "text": "",
+   "font_size": 20,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave_detail",
+   "name": "sw_detail_legend",
+   "x": 24,
+   "y": 342,
+   "w": 432,
+   "h": 26,
+   "text": "青绿 = 优    琥珀 = 良    深蓝 = 差",
+   "font_size": 14,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_shortwave_detail",
+   "name": "sw_detail_note",
+   "x": 24,
+   "y": 372,
+   "w": 432,
+   "h": 84,
+   "text": "",
+   "font_size": 14,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
+   "name": "pg_fmo",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_fmo",
+   "bind_target": "visible",
+   "hidden": true,
+   "bg_color": "#08131B",
+   "dynamic": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo",
+   "name": "pg_fmo_back",
+   "x": 16,
+   "y": 14,
+   "w": 76,
+   "h": 42,
+   "text": "< 返回",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "back"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo",
+   "name": "pg_fmo_title",
+   "x": 98,
+   "y": 16,
+   "w": 210,
+   "h": 36,
+   "text": "FMO 通联",
+   "font_size": 24,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo",
+   "name": "fmo_conn",
+   "x": 310,
+   "y": 20,
+   "w": 154,
+   "h": 30,
+   "text": "○ 离线",
+   "font_size": 16,
+   "fg_color": "#8EA7B5",
+   "text_align": "right",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo",
+   "name": "fmo_last",
+   "x": 24,
+   "y": 62,
+   "w": 432,
+   "h": 34,
+   "text": "上一个 —",
+   "font_size": 18,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo",
+   "name": "fmo_current",
+   "x": 16,
+   "y": 98,
+   "w": 448,
+   "h": 66,
+   "text": "等待呼入",
+   "font_size": 44,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ],
+   "font_charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/ "
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo",
+   "name": "fmo_speaking",
+   "x": 24,
+   "y": 168,
+   "w": 132,
+   "h": 28,
+   "text": "空闲",
+   "font_size": 16,
+   "fg_color": "#8EA7B5",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo",
+   "name": "fmo_qth",
+   "x": 24,
+   "y": 196,
+   "w": 432,
+   "h": 32,
+   "text": "QTH —",
+   "font_size": 18,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_stat_count",
+   "x": 20,
+   "y": 236,
+   "w": 212,
+   "h": 88,
+   "bg_color": "#11232F",
+   "radius": 16
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_stat_dist",
+   "x": 248,
+   "y": 236,
+   "w": 212,
+   "h": 88,
+   "bg_color": "#11232F",
+   "radius": 16
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_stat_bearing",
+   "x": 20,
+   "y": 332,
+   "w": 212,
+   "h": 88,
+   "bg_color": "#11232F",
+   "radius": 16
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_stat_station",
+   "x": 248,
+   "y": 332,
+   "w": 212,
+   "h": 88,
+   "bg_color": "#11232F",
+   "radius": 16
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_count",
+   "name": "fmo_qso_caption",
+   "x": 0,
+   "y": 6,
+   "w": 212,
+   "h": 22,
+   "text": "通联次数",
+   "font_size": 14,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_count",
+   "name": "fmo_qso",
+   "x": 0,
+   "y": 30,
+   "w": 212,
+   "h": 50,
+   "text": "—",
+   "font_size": 28,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ],
+   "font_charset": "0123456789. km扫描中—"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_dist",
+   "name": "fmo_dist_caption",
+   "x": 0,
+   "y": 6,
+   "w": 212,
+   "h": 22,
+   "text": "距离",
+   "font_size": 14,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_dist",
+   "name": "fmo_dist",
+   "x": 0,
+   "y": 30,
+   "w": 212,
+   "h": 50,
+   "text": "—",
+   "font_size": 28,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ],
+   "font_charset": "0123456789. km—"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_bearing",
+   "name": "fmo_bearing_caption",
+   "x": 0,
+   "y": 6,
+   "w": 212,
+   "h": 22,
+   "text": "方位",
+   "font_size": 14,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_bearing",
+   "name": "fmo_bearing",
+   "x": 0,
+   "y": 30,
+   "w": 212,
+   "h": 50,
+   "text": "—",
+   "font_size": 24,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ],
+   "font_charset": "0123456789.°北东南西—"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_station",
+   "name": "fmo_station_caption",
+   "x": 0,
+   "y": 6,
+   "w": 212,
+   "h": 22,
+   "text": "服务器",
+   "font_size": 14,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_station",
+   "name": "fmo_station",
+   "x": 4,
+   "y": 30,
+   "w": 204,
+   "h": 50,
+   "text": "—",
+   "font_size": 16,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo",
+   "name": "fmo_nav_servers",
+   "x": 20,
+   "y": 434,
+   "w": 136,
+   "h": 38,
+   "text": "↑ 服务器",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_page",
+     "arg": 0
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo",
+   "name": "fmo_reconnect",
+   "x": 164,
+   "y": 434,
+   "w": 152,
+   "h": 38,
+   "text": "重连 / 刷新",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_reconnect"
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo",
+   "name": "fmo_nav_logs",
+   "x": 324,
+   "y": 434,
+   "w": 136,
+   "h": 38,
+   "text": "日志 ↓",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_page",
+     "arg": 2
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "pg_fmo_servers_back",
+   "x": 16,
+   "y": 14,
+   "w": 76,
+   "h": 42,
+   "text": "< 返回",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "back"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_servers",
+   "name": "pg_fmo_servers_title",
+   "x": 98,
+   "y": 16,
+   "w": 240,
+   "h": 36,
+   "text": "FMO 服务器",
+   "font_size": 24,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv_page_label",
+   "x": 340,
+   "y": 20,
+   "w": 120,
+   "h": 30,
+   "text": "1 / 1",
+   "font_size": 16,
+   "fg_color": "#8EA7B5",
+   "text_align": "right",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv_current",
+   "x": 24,
+   "y": 62,
+   "w": 432,
+   "h": 32,
+   "text": "当前：—",
+   "font_size": 16,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv0",
+   "x": 16,
+   "y": 102,
+   "w": 448,
+   "h": 50,
+   "text": "",
+   "font_size": 18,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 0
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv1",
+   "x": 16,
+   "y": 160,
+   "w": 448,
+   "h": 50,
+   "text": "",
+   "font_size": 18,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 1
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv2",
+   "x": 16,
+   "y": 218,
+   "w": 448,
+   "h": 50,
+   "text": "",
+   "font_size": 18,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 2
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv3",
+   "x": 16,
+   "y": 276,
+   "w": 448,
+   "h": 50,
+   "text": "",
+   "font_size": 18,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 3
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv4",
+   "x": 16,
+   "y": 334,
+   "w": 448,
+   "h": 50,
+   "text": "",
+   "font_size": 18,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 4
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv_prev",
+   "x": 16,
+   "y": 412,
+   "w": 82,
+   "h": 44,
+   "text": "上页",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_page",
+     "arg": 0
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv_next",
+   "x": 104,
+   "y": 412,
+   "w": 82,
+   "h": 44,
+   "text": "下页",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_page",
+     "arg": 1
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_srv_refresh",
+   "x": 192,
+   "y": 412,
+   "w": 98,
+   "h": 44,
+   "text": "刷新",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_station_refresh"
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_servers",
+   "name": "fmo_edit_host",
+   "x": 296,
+   "y": 412,
+   "w": 168,
+   "h": 44,
+   "text": "编辑主机",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_edit_host"
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_logs",
+   "name": "pg_fmo_logs_back",
+   "x": 16,
+   "y": 14,
+   "w": 76,
+   "h": 42,
+   "text": "< 返回",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "back"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_logs",
+   "name": "pg_fmo_logs_title",
+   "x": 98,
+   "y": 16,
+   "w": 240,
+   "h": 36,
+   "text": "FMO 通联日志",
+   "font_size": 24,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "ellipsis"
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log_page_label",
+   "x": 340,
+   "y": 20,
+   "w": 120,
+   "h": 30,
+   "text": "第 1 页",
+   "font_size": 16,
+   "fg_color": "#8EA7B5",
+   "text_align": "right",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log0",
+   "x": 16,
+   "y": 84,
+   "w": 448,
+   "h": 60,
+   "text": "",
+   "font_size": 16,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text"
+   ],
+   "bg_color": "#11232F",
+   "radius": 14
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log1",
+   "x": 16,
+   "y": 150,
+   "w": 448,
+   "h": 60,
+   "text": "",
+   "font_size": 16,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text"
+   ],
+   "bg_color": "#11232F",
+   "radius": 14
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log2",
+   "x": 16,
+   "y": 216,
+   "w": 448,
+   "h": 60,
+   "text": "",
+   "font_size": 16,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text"
+   ],
+   "bg_color": "#11232F",
+   "radius": 14
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log3",
+   "x": 16,
+   "y": 282,
+   "w": 448,
+   "h": 60,
+   "text": "",
+   "font_size": 16,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text"
+   ],
+   "bg_color": "#11232F",
+   "radius": 14
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log4",
+   "x": 16,
+   "y": 348,
+   "w": 448,
+   "h": 60,
+   "text": "",
+   "font_size": 16,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text"
+   ],
+   "bg_color": "#11232F",
+   "radius": 14
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log_prev",
+   "x": 16,
+   "y": 428,
+   "w": 136,
+   "h": 42,
+   "text": "上一页",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_log_page",
+     "arg": 0
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log_page_bottom",
+   "x": 160,
+   "y": 434,
+   "w": 160,
+   "h": 30,
+   "text": "第 1 页",
+   "font_size": 16,
+   "fg_color": "#8EA7B5",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_fmo_logs",
+   "name": "fmo_log_next",
+   "x": 328,
+   "y": 428,
+   "w": 136,
+   "h": 42,
+   "text": "下一页",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_log_page",
+     "arg": 1
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_radio",
+   "name": "radio_preset3",
+   "x": 20,
+   "y": 278,
+   "w": 140,
+   "h": 58,
+   "text": "",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "radio_preset",
+     "arg": 3
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_radio",
+   "name": "radio_preset4",
+   "x": 170,
+   "y": 278,
+   "w": 140,
+   "h": 58,
+   "text": "",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "radio_preset",
+     "arg": 4
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_radio",
+   "name": "radio_preset5",
+   "x": 320,
+   "y": 278,
+   "w": 140,
+   "h": 58,
+   "text": "",
+   "font_size": 15,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "radio_preset",
+     "arg": 5
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "pg_sstv",
+   "name": "sstv_camera",
+   "x": 20,
+   "y": 382,
+   "w": 212,
+   "h": 46,
+   "text": "摄像头取图",
+   "font_size": 17,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "sstv_camera"
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_exam_quiz",
+   "name": "quiz_prompt_compact",
+   "x": 20,
+   "y": 62,
+   "w": 440,
+   "h": 148,
+   "text": "",
+   "font_size": 16,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text",
+    "visible"
+   ],
+   "hidden": true
   }
  ]
 }

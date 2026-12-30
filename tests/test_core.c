@@ -138,6 +138,11 @@ static void test_fmo(void)
         "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
         "{\"callsign\":\"BH1ABC\",\"isSpeaking\":false}}");
     assert(!view.speaking);
+    assert(view.last_callsign[0] == '\0');
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"BG2HFY\",\"grid\":\"OM89bv\",\"isSpeaking\":true}}");
+    assert(strcmp(view.current_callsign, "BG2HFY") == 0);
     assert(strcmp(view.last_callsign, "BH1ABC") == 0);
     assert(ham_fmo_parse_station(&view,
         "{\"type\":\"station\",\"subType\":\"getCurrentResponse\",\"data\":"
@@ -147,6 +152,31 @@ static void test_fmo(void)
     char request[160];
     assert(ham_fmo_build_qso_latest(request, sizeof(request)) > 0);
     assert(strstr(request, "\"subType\":\"getList\"") != NULL);
+    assert(ham_fmo_build_pinned_station_list(request, sizeof(request), 0, 40) > 0);
+    assert(strstr(request, "\"subType\":\"getPinnedList\"") != NULL);
+    assert(ham_fmo_parse_station(&view,
+        "{\"type\":\"station\",\"subType\":\"getListResponse\",\"data\":{"
+        "\"list\":[{\"uid\":1,\"name\":\"A\"},{\"uid\":2,\"name\":\"B\"},"
+        "{\"uid\":3,\"name\":\"C\"}]}}"));
+    assert(view.station_count == 3);
+    assert(view.stations[0].uid == 1 && !view.stations[0].favorite);
+    assert(ham_fmo_parse_station(&view,
+        "{\"type\":\"station\",\"subType\":\"getPinnedListResponse\",\"data\":{"
+        "\"list\":[{\"uid\":2,\"name\":\"B\"},{\"uid\":4,\"name\":\"D\"}]}}"));
+    assert(view.station_count == 4);
+    assert(view.stations[0].uid == 2 && view.stations[0].favorite);
+    assert(view.stations[1].uid == 4 && view.stations[1].favorite);
+    assert(view.stations[2].uid == 1 && !view.stations[2].favorite);
+    assert(view.stations[3].uid == 3 && !view.stations[3].favorite);
+    assert(ham_fmo_parse_station(&view,
+        "{\"type\":\"station\",\"subType\":\"getListResponse\",\"data\":{"
+        "\"list\":[{\"uid\":3,\"name\":\"C\"},{\"uid\":4,\"name\":\"D\"},"
+        "{\"uid\":5,\"name\":\"E\"}]}}"));
+    assert(view.station_count == 4);
+    assert(view.stations[0].uid == 2 && view.stations[0].favorite);
+    assert(view.stations[1].uid == 4 && view.stations[1].favorite);
+    assert(view.stations[2].uid == 3 && !view.stations[2].favorite);
+    assert(view.stations[3].uid == 5 && !view.stations[3].favorite);
 }
 
 static uint8_t *read_file(const char *path, size_t *size)

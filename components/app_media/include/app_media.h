@@ -81,6 +81,9 @@ typedef struct {
     bool receiving;
     bool transmitting;
     bool has_image;
+    bool camera_available;
+    bool camera_ready;
+    bool camera_source;
     int progress;
     int decoder_status;
     char status[96];
@@ -90,6 +93,9 @@ typedef struct {
     bool configured;
     bool event_connected;
     bool station_connected;
+    bool qso_log_loading;
+    uint32_t log_page;
+    int64_t callsign_seen_ms;
     char host[64];
     char status[96];
     ham_fmo_view_t view;
@@ -137,11 +143,19 @@ void app_media_sstv_stop_rx(void);
 bool app_media_sstv_start_tx(void);
 void app_media_sstv_stop_tx(void);
 const uint8_t *app_media_sstv_pixels(void);
+const uint8_t *app_media_sstv_active_pixels(void);
+bool app_media_sstv_camera_capture(void);
 
 void app_media_fmo_get(app_media_fmo_t *out);
 void app_media_fmo_set_host(const char *host);
 void app_media_fmo_reconnect(void);
 void app_media_fmo_refresh_station(void);
+void app_media_fmo_log_page(unsigned page);
+void app_media_fmo_select_station(int uid);
+
+/** Display brightness: automatic LDR mode by default, manual via +/- steps. */
+int app_media_brightness_get(bool *automatic);
+void app_media_brightness_step(int delta);
 
 /** Consume one pending IMU page gesture: -1 left, +1 right, -2 up, +2 down.
  * Returns false when no gesture is pending. */

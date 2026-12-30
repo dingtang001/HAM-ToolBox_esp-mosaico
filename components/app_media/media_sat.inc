@@ -68,11 +68,29 @@ static void load_ephemeris_date(void)
 static bool load_sat_catalog(void)
 {
     load_ephemeris_date();
+#ifdef ESP_PLATFORM
+    uint32_t embedded_count = 0;
+    memcpy(&embedded_count, satellites_bin_start + 8, sizeof(embedded_count));
+#else
+    uint32_t embedded_count = 0;
+    memcpy(&embedded_count, satellites_bin_start + 8, sizeof(embedded_count));
+#endif
     if (ensure_sat_storage() && load_sat_file(SAT_FILE)) {
-        copy_text(s_media.ephem_message, sizeof(s_media.ephem_message), "每日星历文件已加载");
-        ESP_LOGI(TAG, "satellite catalog loaded from NAND: %u objects",
-                 (unsigned)ham_sat_catalog_count());
-        return true;
+        const size_t file_count = ham_sat_catalog_count();
+        if (embedded_count == 0 || file_count * 100U >= (size_t)embedded_count * 80U) {
+            copy_text(s_media.ephem_message, sizeof(s_media.ephem_message), "每日星历文件已加载");
+            ESP_LOGI(TAG, "satellite catalog loaded from NAND: %u objects",
+                     (unsigned)file_count);
+            return true;
+        }
+        ESP_LOGW(TAG, "NAND catalog incomplete (%u < %u); refetching after NTP",
+                 (unsigned)file_count, (unsigned)embedded_count);
+        free(s_media.catalog_memory);
+        s_media.catalog_memory = NULL;
+        s_media.catalog_size = 0;
+        s_media.catalog_from_file = false;
+        s_media.ephem_last_day = 0;
+        s_media.ephem_date[0] = '\0';
     }
     const size_t embedded_size = (size_t)(satellites_bin_end - satellites_bin_start);
     if (ham_sat_catalog_bind(satellites_bin_start, embedded_size)) {
@@ -194,7 +212,13 @@ static bool ephemeris_download_file(void)
             esp_http_client_get_status_code(client) == 200) {
         uint8_t chunk[512];
         int n;
-        while (ok && (n = esp_http_client_read(client, (char *)chunk, sizeof(chunk))) > 0) {
+        while (ok) {
+            n = esp_http_client_read(client, (char *)chunk, sizeof(chunk));
+            if (n < 0) {
+                ok = false;
+                break;
+            }
+            if (n == 0) break;
             for (int i = 0; i < n && ok; ++i) {
                 const char ch = (char)chunk[i];
                 if (ch == '\n' || ch == '\r') {
@@ -222,6 +246,17 @@ static bool ephemeris_download_file(void)
                 unlock_media();
             }
         }
+        if (ok && line_len > 0) {
+            s_media.ephem_line[line_len] = '\0';
+            ham_sat_gp_t gp;
+            if (sat_csv_to_gp(s_media.ephem_line, &gp)) {
+                uint8_t record[SAT_RECORD_SIZE];
+                ham_sat_catalog_encode_record(&gp, record);
+                ok = fwrite(record, 1, sizeof(record), output) == sizeof(record);
+                count++;
+            }
+        }
+        if (ok && !esp_http_client_is_complete_data_received(client)) ok = false;
     } else {
         ok = false;
     }

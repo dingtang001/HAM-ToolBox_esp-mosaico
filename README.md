@@ -1,6 +1,6 @@
 # HAM Toolbox for ESP-Mosaico
 
-面向业余无线电爱好者的 ESP-Mosaico（ESP32-S31）触屏工具箱。应用使用 480×480 CO5300 触摸屏、Wi‑Fi、ES8311 麦克风/扬声器和 BMI270 IMU，支持在线编译、GSP 原生模拟器预览以及通过 Vibe Mode 安装。
+面向业余无线电爱好者的 ESP-Mosaico（ESP32-S31）触屏工具箱。应用使用 480×480 CO5300 触摸屏、Wi‑Fi、ES8311 麦克风/扬声器、右侧交互模块（双机械键与 LDR）和可选摄像头，支持在线编译、GSP 原生模拟器预览以及通过 Vibe Mode 安装。
 
 ## 已实现功能
 
@@ -8,16 +8,16 @@
 
 | 页面 | 功能 |
 | --- | --- |
-| 网络广播 | 三个内置 MP3 直链示例、自定义电台 URL 键盘输入、播放/暂停/停止、音量调节。设备端使用 esp_audio_simple_player 与 ES8311 播放。 |
+| 网络广播 | 中央广播电视总台三个 HLS 频道（本地 TS 代理）与当前城市三个 MP3 本地台，支持自定义 URL、播放/暂停/停止、音量调节。设备端使用 esp_audio_simple_player 与 ES8311 播放。 |
 | 设置 | 哈尔滨/北京/上海/广州快捷位置、经纬度/海拔/时区步进修改、音量、CW 音调和 WPM；写入 NVS。 |
 | 考试刷题 | 内置 A/B/C 三类 2025 版 CRAC 题库（683 / 1143 / 1282 题），顺序与随机练习、单选/多选、即时判分、进度与正确率持久化。 |
-| 短波传播 | 160m–6m 共 11 个短波频段、频率范围、用途、昼夜传播评级、太阳高度与本地时间 24 小时色带。 |
+| 短波传播 | 主页面以 2×3 卡片显示 6 个常用短波波段，按优/良/差分色；点击进入详情，显示范围、用途、当前状态、太阳高度与 24 小时传播色带。 |
 | CW 收发 | ASCII/数字/常用标点摩尔斯编码；点击输入框打开 480×480 九宫格键盘（字母/数字切换、连按换字母）；重置清空、确认与呼号常用模板；交互模块左键输入点、右键输入划；扬声器自动键发报、麦克风 Goertzel 音调解码与自适应 WPM。 |
-| 卫星跟踪 | 内置 17,015 颗 active 卫星快照；按名称或 NORAD 编号检索并加入最多 32 颗自定义跟踪列表；实时方位/仰角、天空图与未来 24 小时可见过境。 |
-| SSTV 收发 | Robot36、320×240 RGB565、8 kHz；麦克风接收并显示图像，扬声器发射最近接收图或内置测试图案。 |
-| FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议，显示当前/上次呼号、网格、发话状态、当前站点、QSO 与事件计数。 |
+| 卫星跟踪 | 内置 17,015 颗 active 卫星快照并每日更新；按名称或 NORAD 编号检索并加入最多 32 颗关注列表。默认 3D 轨道页优先绘制关注卫星并高亮当前卫星；中央区域下滑进入关注列表，按到达头顶的时间排序；点击卫星进入方位、仰角、三次过境与频率详情页。 |
+| SSTV 收发 | Robot36、320×240 RGB565、8 kHz；麦克风接收并显示图像，可调用 ESP-Mosaico 摄像头取图并预览，扬声器发射摄像头/接收图或内置测试图案。 |
+| FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议；三页分别为当前通联（含上一个呼号、10 秒后灰色）、服务器列表（收藏置顶并标 ★，可按 UID 切换）和通联日志（每页 5 条）。 |
 
-菜单右上角“‹ / ›”按钮与 IMU 甩动共用同一套 220 ms 整页滑动动画。BMI270 检测左/右/上/下甩动，带 900 ms 冷却防抖；模态页（键盘、答题、卫星检索）不响应整页切换。
+页面保持固定竖屏；关闭了 BMI270 左右倾斜翻页。屏幕左侧由下往上滑动增大音量、由上往下减小音量；右侧纵向滑动调整亮度，默认亮度由交互模块 LDR 光感自动映射；FMO 卫星等子页面中央纵向滑动用于翻页。
 
 ## 每日星历
 
@@ -49,7 +49,7 @@ ws://<host>/events
 ws://<host>/ws
 ~~~
 
-解析 qso/callsign、station/getCurrentResponse、station/getListResponse 和 qso/getListResponse。当前版本只监控事件与站点，不订阅 /audio，也不发送通联音频。
+解析 qso/callsign、station/getCurrentResponse、station/getListResponse、station/getPinnedListResponse、station/setCurrentResponse 和 qso/getListResponse。设备端把收藏/置顶列表合并到最前并按 UID 去重，当前服务器以 ● 标记、收藏项以 ★ 标记。当前版本只监控事件与站点，不订阅 /audio，也不发送通联音频。
 
 ## 架构
 
@@ -58,7 +58,7 @@ ws://<host>/ws
 | main/ | 组合根：Recovery、NVS、共享 Wi‑Fi、媒体服务、GSP 与控制器启动 |
 | components/app_core/ | 可移植算法：题库、全量卫星目录/传播、短波、CW、Robot36 SSTV、FMO JSON 协议 |
 | components/app_media/ | 设备适配：Wi‑Fi、Open-Meteo、NTP、网络电台、ES8311、NAND 星历、NMEA UART、BMI270、WebSocket |
-| components/app_ham/ | 13 页 GSP 场景、中文字体、控制器、Canvas 绘制、页面位移动画与 Host 适配器 |
+| components/app_ham/ | GSP 主页面与子页面、中文字体、控制器、3D 轨道/天空 Canvas 绘制与 Host 适配器 |
 | components/app_display/ | CO5300/CST9217 的 GSP 显示与触摸初始化 |
 | components/cjson/ | FMO/天气 JSON 解析所用 cJSON 1.7.18 |
 | tests/ | 可移植核心算法自动测试 |
@@ -75,6 +75,8 @@ python submodule\esp-mosaico-utils\mosaico-tools\skills\idf-low-noise-build\scri
 
 项目 CMake 对 libpng 1.6.59 强制预先包含 sys/_types.h，并关闭该目标的 ccache direct mode，以兼容固定 ESP-IDF/Newlib 组合；未修改 managed_components。
 
+`mosaico.py` 在 Windows 上为构建、校验和安装子进程统一设置 `CREATE_NO_WINDOW`，通过命令行更新设备时不会再弹出额外 CMD 窗口。
+
 ## 模拟器
 
 首次先完成一次 Host 构建：
@@ -83,10 +85,11 @@ python submodule\esp-mosaico-utils\mosaico-tools\skills\idf-low-noise-build\scri
 python mosaico.py project sim --project projects\ham_toolbox --headless --duration 3
 ~~~
 
-运行期中文需要传入动态字体。项目自带四个有界场景：
+运行期中文需要传入动态字体。项目自带以下有界场景：
 
 - tools/sim_smoke.json：首页、菜单、电台、设置、题库、短波、CW
 - tools/sim_satellite.json：全目录卫星检索、键盘输入、加入自定义跟踪
+- tools/sim_satellite_3d.json：3D 轨道、关注列表排序与卫星详情
 - tools/sim_sstv_fmo.json：SSTV 接收/发射与 FMO 模拟监控
 - tools/sim_gesture.json：整页左右滑动中间帧与完成状态
 
@@ -111,6 +114,7 @@ Wi‑Fi 默认读取 Vibe Mode 共享配置；若通过局域网配置页重新�
 ## 已验证范围
 
 - 固件目标 esp32s31 完整编译通过。
-- 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、题目数量与答案、FMO JSON、17,015 颗目录检索及 ISS 过境计算、短波条件。
-- GSP 原生模拟器四个交互场景通过，覆盖主要页面点击、键盘输入、答题、卫星检索、SSTV、FMO 与滑动动画。
-- 实体设备已验收：固件正常模式启动、GSP/DMA2D 初始化、GL-MT3600BE 联网、局域网配置页与设置保存、FMO `fmo1.local` 双 WebSocket 连接、BMI270 初始化、NAND 星历挂载，以及右侧交互模块机械键识别（左键 GPIO11 点 / 右键 GPIO10 划）。天气 HTTPS、ES8311 听感、UART GPS 和 SSTV 实机射频链路仍需按使用环境继续验证；模拟器中的气象、电台、CW、SSTV、FMO 数据为确定性演示桩。
+- 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、题目数量与答案、FMO JSON/收藏排序、17,015 颗目录检索及 ISS 过境计算、短波条件。
+- GSP 原生模拟器交互场景通过，覆盖短波 2×3/详情、考试动态排版、电台、SSTV、FMO 三页与收藏星标、卫星 3D/关注列表/详情。
+- 实体设备已验收：固件正常模式启动、Wi‑Fi 与局域网 `/api/status`（200）、CNR 代理返回 MPEG-TS（首字节 `0x47`）且解码器/ES8311 成功打开、中国之声播放状态、`fmo1.local` 当前通联/服务器收藏置顶/日志三页、17,015 颗内置星历回退与每日更新任务、卫星 3D 轨道/按过境时间排序的关注列表/详情页。
+- 仍需按使用环境和硬件操作继续验收：摄像头实际取帧效果、SSTV 射频链路、LDR 亮度肉眼观感、实体手指纵向手势和 UART NMEA 外设。

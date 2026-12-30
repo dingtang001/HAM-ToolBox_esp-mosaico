@@ -12,6 +12,8 @@ include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/gsp_compiler.cmake")
 list(APPEND EXTRA_COMPONENT_DIRS
     "${MOSAICO_ESP_IRIS_ROOT}/components/esp_iris"
     "${MOSAICO_BSP_ROOT}/components/mosaico_nand_storage"
+    "${MOSAICO_BSP_ROOT}/components/mosaico_module_mgr"
+    "${MOSAICO_BSP_ROOT}/components/mosaico_module_camera"
     "${MOSAICO_UTILS_ROOT}/mosaico-tools/components/esp_mosaico_app_recovery"
     "${MOSAICO_UTILS_ROOT}/mosaico-tools/components/esp_mosaico_gsp_bundle"
     "${MOSAICO_UTILS_ROOT}/mosaico-tools/components/esp_mosaico_gsp_iris")

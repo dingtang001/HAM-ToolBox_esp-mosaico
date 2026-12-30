@@ -13,8 +13,10 @@
 #include <time.h>
 
 #include "bsp/esp_mosaico.h"
+#include "bsp/display.h"
 #include "cJSON.h"
 #include "driver/uart.h"
+#include "esp_adc/adc_oneshot.h"
 #include "esp_codec_dev.h"
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
@@ -39,9 +41,11 @@
 #include "ham_sat_catalog.h"
 #include "ham_util.h"
 #include "mosaico_nand_storage.h"
+#include "mosaico_module_camera.h"
 #include "mbedtls/platform_util.h"
 #include "nvs.h"
 #include "sdkconfig.h"
+#include "soc/soc_caps.h"
 #include "sstv_decoder.h"
 #include "sstv_encoder.h"
 #include "esp_audio_simple_player.h"
@@ -75,8 +79,11 @@ typedef enum {
     MEDIA_CMD_SSTV_RX_TOGGLE,
     MEDIA_CMD_SSTV_TX_START,
     MEDIA_CMD_SSTV_STOP,
+    MEDIA_CMD_SSTV_CAMERA_CAPTURE,
     MEDIA_CMD_FMO_RECONNECT,
     MEDIA_CMD_FMO_REFRESH_STATION,
+    MEDIA_CMD_FMO_LOG_PAGE,
+    MEDIA_CMD_FMO_SET_STATION,
 } media_cmd_type_t;
 
 typedef struct {
@@ -104,6 +111,11 @@ typedef struct {
 #endif
     TaskHandle_t interact_task;
     QueueHandle_t cw_key_events;
+    atomic_int brightness_target;
+    atomic_int brightness_applied;
+    atomic_bool brightness_manual;
+    int ldr_level;
+    int ldr_smoothed;
 
     app_media_network_t network;
     app_media_weather_t weather;
@@ -144,6 +156,9 @@ typedef struct {
     bool wifi_started;
     bool web_started;
     httpd_handle_t web_server;
+    bool cnr_proxy_started;
+    httpd_handle_t cnr_proxy_server;
+    atomic_uint cnr_proxy_generation;
     char ap_ssid[33];
     atomic_uint settings_version;
     bool sntp_started;
@@ -151,6 +166,7 @@ typedef struct {
 
     sstv_decoder_t *sstv_decoder;
     sstv_encoder_t *sstv_encoder;
+    uint8_t *sstv_camera_image;
     app_media_sstv_t sstv;
     atomic_bool sstv_stop;
     atomic_bool sstv_task_running;
@@ -164,6 +180,9 @@ typedef struct {
     size_t fmo_event_len;
     size_t fmo_station_len;
     bool fmo_started;
+    bool fmo_count_scanning;
+    uint32_t fmo_count_page;
+    uint32_t fmo_count_total;
     atomic_int imu_gesture;
 } media_context_t;
 
@@ -625,6 +644,7 @@ static void weather_refresh_now(void)
 #include "media_sat.inc"
 #include "media_fmo.inc"
 #include "media_web.inc"
+#include "media_cnr_proxy.inc"
 
 static void network_worker(void *arg)
 {
@@ -719,7 +739,8 @@ static int radio_event_cb(esp_asp_event_pkt_t *packet, void *ctx)
             media->radio.loading = false;
             media->radio.paused = false;
             media->radio.error = false;
-            copy_text(media->radio.message, sizeof(media->radio.message), "正在缓冲音频流…");
+            media->radio.active = true;
+            copy_text(media->radio.message, sizeof(media->radio.message), "正在播放网络音频流");
         } else if (state == ESP_ASP_STATE_PAUSED) {
             media->radio.paused = true;
             copy_text(media->radio.message, sizeof(media->radio.message), "已暂停");
@@ -744,6 +765,7 @@ static int radio_event_cb(esp_asp_event_pkt_t *packet, void *ctx)
 
 static void radio_destroy_player(void)
 {
+    atomic_fetch_add(&s_media.cnr_proxy_generation, 1);
     s_media.radio_destroying = true;
     if (s_media.player) {
         esp_asp_state_t state = ESP_ASP_STATE_NONE;
@@ -1091,12 +1113,34 @@ static void handle_command(media_cmd_t *cmd)
     case MEDIA_CMD_SSTV_STOP:
         media_sstv_stop();
         break;
+    case MEDIA_CMD_SSTV_CAMERA_CAPTURE:
+        sstv_wait_stopped();
+        (void)sstv_capture_camera();
+        break;
     case MEDIA_CMD_FMO_RECONNECT:
         fmo_restart_clients();
         break;
     case MEDIA_CMD_FMO_REFRESH_STATION:
         (void)fmo_send_current();
+        (void)fmo_send_station_list();
         (void)fmo_send_qso_latest();
+        if (!s_media.fmo.view.qso_count_known) fmo_start_count_scan();
+        break;
+    case MEDIA_CMD_FMO_LOG_PAGE:
+        if (cmd->value >= 0) {
+            lock_media();
+            s_media.fmo.log_page = (uint32_t)cmd->value;
+            s_media.fmo.qso_log_loading = true;
+            unlock_media();
+            if (fmo_send_qso_page((unsigned)cmd->value, HAM_FMO_MAX_QSO_LOGS) < 0) {
+                lock_media();
+                s_media.fmo.qso_log_loading = false;
+                unlock_media();
+            }
+        }
+        break;
+    case MEDIA_CMD_FMO_SET_STATION:
+        if (cmd->value >= 0) (void)fmo_send_set_station(cmd->value);
         break;
     }
 }
@@ -1241,6 +1285,10 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     atomic_init(&s_media.sstv_task_running, false);
     atomic_init(&s_media.imu_gesture, 0);
     atomic_init(&s_media.settings_version, 0);
+    atomic_init(&s_media.cnr_proxy_generation, 0);
+    atomic_init(&s_media.brightness_target, 60);
+    atomic_init(&s_media.brightness_applied, 60);
+    atomic_init(&s_media.brightness_manual, false);
     s_media.volume = 65;
     s_media.weather_lat = 45.8038;
     s_media.weather_lon = 126.5349;
@@ -1251,13 +1299,16 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     s_media.sstv_encoder = heap_caps_calloc(1, sizeof(*s_media.sstv_encoder),
                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_media.sstv_camera_image = heap_caps_calloc(1, SSTV_BYTES,
+                                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_media.sstv_decoder) s_media.sstv_decoder = calloc(1, sizeof(*s_media.sstv_decoder));
     if (!s_media.sstv_encoder) s_media.sstv_encoder = calloc(1, sizeof(*s_media.sstv_encoder));
+    if (!s_media.sstv_camera_image) s_media.sstv_camera_image = calloc(1, SSTV_BYTES);
     copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "等待操作");
     fmo_load_saved_host();
     (void)load_sat_catalog();
     s_media.active = true;
-    if (xTaskCreate(media_worker, "media_worker", 6144, NULL, 4, &s_media.worker) != pdPASS) {
+    if (xTaskCreate(media_worker, "media_worker", 8192, NULL, 4, &s_media.worker) != pdPASS) {
         s_media.active = false;
         return ESP_ERR_NO_MEM;
     }
@@ -1275,6 +1326,7 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     mbedtls_platform_zeroize(selected_ssid, sizeof(selected_ssid));
     if (s_media.wifi_started) {
         (void)web_server_start();
+        cnr_proxy_server_start();
         if (xTaskCreate(network_worker, "ham_network", 8192, NULL, 3, &s_media.network_worker) != pdPASS) {
             ESP_LOGW(TAG, "network worker allocation failed; UI remains available");
         }
@@ -1312,6 +1364,23 @@ bool app_media_cw_key_pop(uint8_t *event)
 void app_media_cw_key_clear(void)
 {
     if (s_media.cw_key_events) xQueueReset(s_media.cw_key_events);
+}
+
+int app_media_brightness_get(bool *automatic)
+{
+    if (automatic) *automatic = !atomic_load(&s_media.brightness_manual);
+    return atomic_load(&s_media.brightness_applied);
+}
+
+void app_media_brightness_step(int delta)
+{
+    int current = atomic_load(&s_media.brightness_target);
+    if (current < 0) current = atomic_load(&s_media.brightness_applied);
+    current += delta;
+    if (current < 5) current = 5;
+    if (current > 100) current = 100;
+    atomic_store(&s_media.brightness_manual, true);
+    atomic_store(&s_media.brightness_target, current);
 }
 
 void app_media_network_get(app_media_network_t *out)

@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+#include <string.h>
+
 #include "app_config.h"
 #include "app_display.h"
 #include "app_ham.h"
 #include "app_media.h"
 #include "esp_iris.h"
+#include "esp_iris_service_profiles.h"
 #include "esp_log.h"
+#include "esp_gsp_debug.h"
 #include "iris_ota_support.h"
 #include "iris_screen_mirror.h"
 #include "mbedtls/platform_util.h"
@@ -18,6 +22,29 @@ static struct {
     esp_gsp_handle_t ui;
     app_ham_handle_t controller;
 } application;
+
+static esp_err_t pointer_rpc(const esp_iris_rpc_request_t *request,
+                             uint8_t *response, size_t response_capacity,
+                             size_t *response_size, void *user_ctx)
+{
+    if (!request || !response || !response_size ||
+            request->payload_size != ESP_IRIS_POINTER_MESSAGE_SIZE ||
+            response_capacity < ESP_IRIS_POINTER_MESSAGE_SIZE) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    const uint8_t *payload = request->payload;
+    if (payload[0] > 2 || payload[1] != 0 || payload[6] != 0 || payload[7] != 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    const int16_t x = (int16_t)((uint16_t)payload[2] | ((uint16_t)payload[3] << 8));
+    const int16_t y = (int16_t)((uint16_t)payload[4] | ((uint16_t)payload[5] << 8));
+    if (esp_gsp_inject_touch((esp_gsp_handle_t)user_ctx, x, y, payload[0] != 2) != ESP_OK) {
+        return ESP_FAIL;
+    }
+    memcpy(response, payload, ESP_IRIS_POINTER_MESSAGE_SIZE);
+    *response_size = ESP_IRIS_POINTER_MESSAGE_SIZE;
+    return ESP_OK;
+}
 
 void app_main(void)
 {
@@ -47,6 +74,12 @@ void app_main(void)
     ESP_ERROR_CHECK(iris_screen_mirror_init());
     ESP_ERROR_CHECK(esp_gsp_esp_lcd_start(&config, &display, &application.ui));
     ESP_ERROR_CHECK(iris_screen_mirror_attach(application.ui));
+    const esp_err_t pointer_err = esp_iris_rpc_register(
+        ESP_IRIS_POINTER_SERVICE_ID, ESP_IRIS_POINTER_METHOD_ID,
+        pointer_rpc, application.ui);
+    if (pointer_err != ESP_OK) {
+        ESP_LOGW(TAG, "Pointer RPC unavailable (%s)", esp_err_to_name(pointer_err));
+    }
 
     /* Start Wi-Fi, media workers and the IMU only after GSP owns its DMA2D
      * resources. GSP's DMA2D init allocates internal-RAM locks; bringing up
