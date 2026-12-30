@@ -102,6 +102,61 @@ static bool callsigns_equal(const char *a, const char *b)
     return *a == '\0' && *b == '\0';
 }
 
+static bool callsign_is_owner(const ham_fmo_view_t *view, const char *call)
+{
+    return view && view->owner_callsign[0] && callsigns_equal(call, view->owner_callsign);
+}
+
+static void retire_active_callsign(ham_fmo_view_t *view)
+{
+    if (!view) return;
+    if (view->speaking && view->current_callsign[0] &&
+            !callsign_is_owner(view, view->current_callsign)) {
+        copy_field(view->last_callsign, sizeof(view->last_callsign),
+                   view->current_callsign);
+        copy_field(view->last_grid, sizeof(view->last_grid), view->grid);
+        view->last_qso_count = view->current_qso_count;
+        view->last_qso_count_known = view->current_qso_count_known;
+        view->last_source = view->current_source;
+    }
+    view->speaking = false;
+    view->is_host = false;
+    view->cross_server = false;
+}
+
+static void remove_owner_from_view(ham_fmo_view_t *view)
+{
+    if (!view || !view->owner_callsign[0]) return;
+    if (callsign_is_owner(view, view->current_callsign)) {
+        view->current_callsign[0] = '\0';
+        view->grid[0] = '\0';
+        view->current_source = HAM_FMO_SOURCE_UNKNOWN;
+        view->current_qso_count = 0;
+        view->current_qso_count_known = false;
+        view->speaking = false;
+        view->is_host = false;
+        view->cross_server = false;
+    }
+    if (callsign_is_owner(view, view->last_callsign)) {
+        view->last_callsign[0] = '\0';
+        view->last_grid[0] = '\0';
+        view->last_source = HAM_FMO_SOURCE_UNKNOWN;
+        view->last_qso_count = 0;
+        view->last_qso_count_known = false;
+    }
+    if (callsign_is_owner(view, view->raw_event_callsign)) {
+        view->raw_event[0] = '\0';
+        view->raw_event_callsign[0] = '\0';
+    }
+    size_t write = 0;
+    for (size_t i = 0; i < view->qso_log_count; ++i) {
+        if (callsign_is_owner(view, view->qso_logs[i].callsign)) continue;
+        if (write != i) view->qso_logs[write] = view->qso_logs[i];
+        write++;
+    }
+    view->qso_log_count = (uint16_t)write;
+}
+
 static bool ascii_contains_ci(const char *text, const char *needle)
 {
     if (!text || !needle || !needle[0]) return false;
@@ -222,6 +277,16 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
             const bool speaking = cJSON_IsBool(speak) ? cJSON_IsTrue(speak) : false;
             const bool is_host = cJSON_IsBool(host_item) ? cJSON_IsTrue(host_item) : false;
             const bool cross_server = cJSON_IsBool(cross_item) ? cJSON_IsTrue(cross_item) : false;
+            if (callsign_is_owner(view, call)) {
+                retire_active_callsign(view);
+                cJSON_Delete(root);
+                return;
+            }
+            if (speaking && call && call[0]) {
+                copy_field(view->raw_event, sizeof(view->raw_event), json);
+                copy_field(view->raw_event_callsign,
+                           sizeof(view->raw_event_callsign), call);
+            }
             static const char *const device_keys[] = {
                 "deviceName", "device_name", "rigName", "rig_name", "rig", "radio",
                 "device", "RIG",
@@ -311,6 +376,7 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
                         call = callsign_without_ai_prefix(call);
                         copy_field(log->callsign, sizeof(log->callsign), call);
                         copy_field(log->grid, sizeof(log->grid), json_string(item, "grid"));
+                        if (callsign_is_owner(view, log->callsign)) continue;
                         if (log->callsign[0]) view->qso_log_count++;
                     }
                 }
@@ -471,6 +537,15 @@ bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json)
             }
             recognized = true;
         }
+    } else if (type && sub && strcmp(type, "user") == 0 && cJSON_IsObject(data)) {
+        if (strcmp(sub, "getInfoResponse") == 0) {
+            const char *owner = callsign_without_ai_prefix(json_string(data, "callsign"));
+            if (owner && owner[0]) {
+                copy_field(view->owner_callsign, sizeof(view->owner_callsign), owner);
+                remove_owner_from_view(view);
+            }
+            recognized = true;
+        }
     } else if (type && sub && strcmp(type, "station") == 0 && cJSON_IsObject(data)) {
         if (strcmp(sub, "getCurrentResponse") == 0) {
             const char *name = json_string(data, "name");
@@ -554,6 +629,12 @@ int ham_fmo_build_station_current(char *out, size_t capacity)
 {
     return build(out, capacity,
                  "{\"type\":\"station\",\"subType\":\"getCurrent\",\"data\":{}}");
+}
+
+int ham_fmo_build_user_info(char *out, size_t capacity)
+{
+    return build(out, capacity,
+                 "{\"type\":\"user\",\"subType\":\"getInfo\",\"data\":{}}");
 }
 
 int ham_fmo_build_station_list(char *out, size_t capacity, unsigned start, unsigned count)

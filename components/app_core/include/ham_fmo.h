@@ -44,6 +44,9 @@ typedef struct {
     char host_device[32];
     char host_antenna[32];
     char station[64];
+    char owner_callsign[24];
+    char raw_event[512];
+    char raw_event_callsign[24];
     int station_uid;
     uint32_t qso_count;
     uint32_t current_qso_count;
@@ -74,6 +77,7 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json);
 bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json);
 
 int ham_fmo_build_station_current(char *out, size_t capacity);
+int ham_fmo_build_user_info(char *out, size_t capacity);
 int ham_fmo_build_station_list(char *out, size_t capacity, unsigned start, unsigned count);
 int ham_fmo_build_pinned_station_list(char *out, size_t capacity, unsigned start, unsigned count);
 int ham_fmo_build_active_station_list(char *out, size_t capacity, unsigned start, unsigned count);

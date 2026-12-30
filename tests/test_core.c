@@ -257,6 +257,66 @@ static void test_fmo(void)
     assert(view.stations[2].uid == 3 && !view.stations[2].favorite);
     assert(view.stations[3].uid == 5 && !view.stations[3].favorite);
 
+    ham_fmo_view_t own;
+    ham_fmo_view_reset(&own);
+    assert(ham_fmo_parse_station(&own,
+        "{\"type\":\"user\",\"subType\":\"getInfoResponse\",\"data\":{"
+        "\"callsign\":\"BG2HFY\",\"uid\":2968}}"));
+    assert(strcmp(own.owner_callsign, "BG2HFY") == 0);
+    ham_fmo_parse_event(&own,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"BG9EQY\",\"grid\":\"OM36tf\",\"isSpeaking\":true}}");
+    assert(own.speaking);
+    assert(own.current_source == HAM_FMO_SOURCE_FMO);
+    assert(strstr(own.raw_event, "\"callsign\":\"BG9EQY\"") != NULL);
+    assert(strcmp(own.raw_event_callsign, "BG9EQY") == 0);
+    ham_fmo_parse_event(&own,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"\",\"grid\":\"\",\"isSpeaking\":false}}");
+    assert(!own.speaking);
+    assert(strcmp(own.last_callsign, "BG9EQY") == 0);
+    assert(strcmp(own.last_grid, "OM36tf") == 0);
+    assert(strstr(own.raw_event, "BG9EQY") != NULL);
+    ham_fmo_parse_event(&own,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"BG2HFY\",\"grid\":\"OM36tf\",\"isSpeaking\":true}}");
+    assert(!own.speaking);
+    assert(strcmp(own.current_callsign, "BG2HFY") != 0);
+    assert(strstr(own.raw_event, "BG2HFY") == NULL);
+    assert(strstr(own.raw_event, "BG9EQY") != NULL);
+    ham_fmo_parse_event(&own,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"BI4RUX\",\"grid\":\"\",\"isSpeaking\":true,"
+        "\"isHost\":false,\"crossServer\":false}}");
+    assert(own.current_source == HAM_FMO_SOURCE_SOFTWARE);
+    assert(strstr(own.raw_event, "BI4RUX") != NULL);
+    ham_fmo_parse_event(&own,
+        "{\"type\":\"qso\",\"subType\":\"getListResponse\",\"data\":{"
+        "\"page\":0,\"pageSize\":2,\"list\":["
+        "{\"toCallsign\":\"BG2HFY\",\"grid\":\"OM36tf\"},"
+        "{\"toCallsign\":\"BI4RUX\",\"grid\":\"\"}]}}");
+    assert(own.qso_log_valid && own.qso_log_count == 1);
+    assert(strcmp(own.qso_logs[0].callsign, "BI4RUX") == 0);
+
+    ham_fmo_view_t late_owner;
+    ham_fmo_view_reset(&late_owner);
+    ham_fmo_parse_event(&late_owner,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"BG2HFY\",\"grid\":\"OM36tf\",\"isSpeaking\":true}}");
+    assert(late_owner.speaking);
+    assert(ham_fmo_parse_station(&late_owner,
+        "{\"type\":\"user\",\"subType\":\"getInfoResponse\",\"data\":{"
+        "\"callsign\":\"P-BG2HFY\"}}"));
+    assert(!late_owner.speaking);
+    assert(late_owner.current_callsign[0] == '\0');
+    assert(late_owner.last_callsign[0] == '\0');
+    assert(late_owner.raw_event[0] == '\0');
+
+    char user_request[128];
+    assert(ham_fmo_build_user_info(user_request, sizeof(user_request)) > 0);
+    assert(strstr(user_request, "\"type\":\"user\"") != NULL);
+    assert(strstr(user_request, "\"subType\":\"getInfo\"") != NULL);
+
     char address[128];
     assert(ham_geo_address_parse(
         "{\"principalSubdivision\":\"北京市\",\"city\":\"北京市\","

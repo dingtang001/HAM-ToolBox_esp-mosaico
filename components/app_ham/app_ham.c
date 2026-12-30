@@ -193,6 +193,7 @@ struct app_ham {
     int kb_target, kb_charset;
     char kb_buf[240];
     char radio_current_title[64], radio_current_url[300];
+    int home_wifi_icon;
     double service_lat, service_lon, service_alt;
     bool service_location_valid, service_nmea;
     char fmo_qth_text[128];
@@ -202,7 +203,9 @@ struct app_ham {
     int32_t fmo_popup_address_x, fmo_popup_address_center_x;
     char fmo_popup_call_text[24];
     char fmo_popup_dismissed_call[24];
-    bool fmo_popup_visible, fmo_server_popup_open;
+    char fmo_raw_shown[640];
+    int fmo_compass_sector;
+    bool fmo_popup_visible, fmo_server_popup_open, fmo_raw_popup_open;
     unsigned fmo_picker_tab;
     void *fmo_scroll_timer;
     int search_offset;
@@ -219,7 +222,6 @@ struct app_ham {
     app_media_sstv_t sim_sstv;
     app_media_fmo_t sim_fmo;
     app_media_location_t sim_location;
-    app_media_address_t sim_address;
     char sim_fmo_host[64];
     unsigned sim_radio_ticks, sim_cw_ticks, sim_sstv_ticks, sim_fmo_ticks;
     uint8_t sim_sstv_image[SSTV_BYTES];
@@ -491,12 +493,6 @@ static void host_sim_init(struct app_ham *s)
     s->sim_sstv.decoder_status = SSTV_WAITING;
     copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "Robot36 · 等待操作");
     copy_text(s->sim_fmo.status, sizeof(s->sim_fmo.status), "请填写 FMO 主机地址");
-    s->sim_address.valid = true;
-    s->sim_address.lat = s->settings.lat;
-    s->sim_address.lon = s->settings.lon;
-    s->sim_address.updated_unix = (int64_t)time(NULL);
-    copy_text(s->sim_address.text, sizeof(s->sim_address.text),
-              "新疆维吾尔自治区巴音郭楞蒙古自治州若羌县");
     host_make_sstv_pattern(s->sim_sstv_image);
 }
 
@@ -545,33 +541,41 @@ static void host_sim_tick(struct app_ham *s)
         s->sim_fmo.event_connected = true;
         s->sim_fmo.station_connected = true;
         copy_text(s->sim_fmo.status, sizeof(s->sim_fmo.status), "模拟已连接（未访问真实主机）");
-        copy_text(s->sim_fmo.view.current_callsign, sizeof(s->sim_fmo.view.current_callsign), "BI4XLD");
-        copy_text(s->sim_fmo.view.grid, sizeof(s->sim_fmo.view.grid), "PN25jc");
-        copy_text(s->sim_fmo.view.last_callsign, sizeof(s->sim_fmo.view.last_callsign), "BA4VAB");
-        copy_text(s->sim_fmo.view.last_grid, sizeof(s->sim_fmo.view.last_grid), "PM01eu");
+        copy_text(s->sim_fmo.view.current_callsign, sizeof(s->sim_fmo.view.current_callsign), "BG9EQY");
+        copy_text(s->sim_fmo.view.grid, sizeof(s->sim_fmo.view.grid), "OM36tf");
+        copy_text(s->sim_fmo.view.last_callsign, sizeof(s->sim_fmo.view.last_callsign), "BI4RUX");
+        copy_text(s->sim_fmo.view.last_grid, sizeof(s->sim_fmo.view.last_grid), "");
+        copy_text(s->sim_fmo.view.owner_callsign, sizeof(s->sim_fmo.view.owner_callsign), "BG2HFY");
+        copy_text(s->sim_fmo.view.raw_event, sizeof(s->sim_fmo.view.raw_event),
+                  "{\"type\":\"qso\",\"subType\":\"callsign\",\"level\":\"info\","
+                  "\"seq\":2300,\"ts\":42260000,\"src\":\"qso\",\"data\":{"
+                  "\"callsign\":\"BG9EQY\",\"isSpeaking\":true,\"isHost\":false,"
+                  "\"crossServer\":false,\"grid\":\"OM36tf\"}}");
+        copy_text(s->sim_fmo.view.raw_event_callsign,
+                  sizeof(s->sim_fmo.view.raw_event_callsign), "BG9EQY");
         copy_text(s->sim_fmo.view.device, sizeof(s->sim_fmo.view.device), "QUANSHENG UV-K5");
         copy_text(s->sim_fmo.view.antenna, sizeof(s->sim_fmo.view.antenna), "J型天线");
         copy_text(s->sim_fmo.view.station, sizeof(s->sim_fmo.view.station), "哈尔滨演示站点");
-        s->sim_fmo.view.speaking = s->sim_fmo_ticks >= 3 && s->sim_fmo_ticks < 12;
+        s->sim_fmo.view.speaking = s->sim_fmo_ticks >= 3;
         s->sim_fmo.view.callsign_seq = 1;
-        s->sim_fmo.view.current_source = HAM_FMO_SOURCE_AI_PASSPORT;
-        s->sim_fmo.view.last_source = HAM_FMO_SOURCE_FMO;
+        s->sim_fmo.view.current_source = HAM_FMO_SOURCE_FMO;
+        s->sim_fmo.view.last_source = HAM_FMO_SOURCE_SOFTWARE;
         s->sim_fmo.remote_address.valid = true;
-        s->sim_fmo.remote_address.lat = 45.10417;
-        s->sim_fmo.remote_address.lon = 124.79167;
+        s->sim_fmo.remote_address.lat = 36.22917;
+        s->sim_fmo.remote_address.lon = 107.625;
         copy_text(s->sim_fmo.remote_address_grid,
-                  sizeof(s->sim_fmo.remote_address_grid), "PN25JC");
+                  sizeof(s->sim_fmo.remote_address_grid), "OM36TF");
         copy_text(s->sim_fmo.remote_address_resolved_grid,
-                  sizeof(s->sim_fmo.remote_address_resolved_grid), "PN25JC");
+                  sizeof(s->sim_fmo.remote_address_resolved_grid), "OM36TF");
         copy_text(s->sim_fmo.remote_address.text,
-                  sizeof(s->sim_fmo.remote_address.text), "吉林省松原市宁江区");
+                  sizeof(s->sim_fmo.remote_address.text), "甘肃省庆阳市庆城县");
         s->sim_fmo.view.station_uid = 441;
         s->sim_fmo.view.station_valid = true;
         s->sim_fmo.view.qso_count = 128;
         s->sim_fmo.view.qso_count_known = true;
-        s->sim_fmo.view.current_qso_count = 0;
+        s->sim_fmo.view.current_qso_count = 5;
         s->sim_fmo.view.current_qso_count_known = true;
-        s->sim_fmo.view.last_qso_count = 3;
+        s->sim_fmo.view.last_qso_count = 0;
         s->sim_fmo.view.last_qso_count_known = true;
         s->sim_fmo.view.event_count = s->sim_fmo_ticks;
         s->sim_fmo.view.station_count = 3;
@@ -624,14 +628,6 @@ static void svc_location_get(struct app_ham *s, app_media_location_t *out)
     (void)s; app_media_location_get(out);
 #else
     *out = s->sim_location;
-#endif
-}
-static void svc_address_get(struct app_ham *s, app_media_address_t *out)
-{
-#ifdef ESP_PLATFORM
-    (void)s; app_media_address_get(out);
-#else
-    *out = s->sim_address;
 #endif
 }
 static void svc_ephemeris_get(struct app_ham *s, app_media_ephemeris_t *out)
@@ -986,14 +982,6 @@ static double geo_bearing_deg(double lat1, double lon1, double lat2, double lon2
     return deg;
 }
 
-static const char *bearing_name(double degree)
-{
-    static const char *const names[] = {"北", "东北", "东", "东南", "南", "西南", "西", "西北"};
-    int index = (int)((degree + 22.5) / 45.0) % 8;
-    if (index < 0) index += 8;
-    return names[index];
-}
-
 static bool fmo_grid_relative(double local_lat, double local_lon, const char *grid,
                               double *distance_km, double *bearing_deg)
 {
@@ -1002,6 +990,15 @@ static bool fmo_grid_relative(double local_lat, double local_lon, const char *gr
     if (distance_km) *distance_km = geo_distance_km(local_lat, local_lon, remote_lat, remote_lon);
     if (bearing_deg) *bearing_deg = geo_bearing_deg(local_lat, local_lon, remote_lat, remote_lon);
     return true;
+}
+
+static void home_update_wifi_icon(struct app_ham *s, int state)
+{
+    if (s->home_wifi_icon == state) return;
+    remember_error(s, gsp_ham_toolbox_home_wifi_ok_set_visible(s->ui, state == 0));
+    remember_error(s, gsp_ham_toolbox_home_wifi_wait_set_visible(s->ui, state == 1));
+    remember_error(s, gsp_ham_toolbox_home_wifi_off_set_visible(s->ui, state == 2));
+    s->home_wifi_icon = state;
 }
 
 static void refresh_home(struct app_ham *s)
@@ -1020,31 +1017,15 @@ static void refresh_home(struct app_ham *s)
     snprintf(buffer, sizeof(buffer), "%d月%d日  %s  ·  当地时间",
              local.tm_mon + 1, local.tm_mday, weekdays[local.tm_wday % 7]);
     set_text_cached(s, gsp_ham_toolbox_home_date_set_text, buffer);
-    if (network.connected) {
-        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, "Wi-Fi 在线");
-        set_color_cached(s, gsp_ham_toolbox_home_wifi_set_color_rgb888, COLOR_TEAL);
-    } else if (network.ap_active && network.ap_ssid[0]) {
-        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, network.ap_ssid);
-        set_color_cached(s, gsp_ham_toolbox_home_wifi_set_color_rgb888, COLOR_AMBER);
-    } else if (network.configured) {
-        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, "Wi-Fi 连接中");
-        set_color_cached(s, gsp_ham_toolbox_home_wifi_set_color_rgb888, COLOR_AMBER);
-    } else {
-        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, "Wi-Fi 未配置");
-        set_color_cached(s, gsp_ham_toolbox_home_wifi_set_color_rgb888, COLOR_MUTED);
-    }
+    home_update_wifi_icon(s, network.connected ? 0
+                              : (network.configured ||
+                                 (network.ap_active && network.ap_ssid[0])) ? 1 : 2);
     double lat, lon, alt;
     bool nmea;
     int satellites;
     effective_location(s, &lat, &lon, &alt, &nmea, &satellites);
-    if (nmea) {
-        snprintf(buffer, sizeof(buffer), "NMEA · %d 星", satellites > 0 ? satellites : 1);
-        set_text_cached(s, gsp_ham_toolbox_home_loc_set_text, buffer);
-        set_color_cached(s, gsp_ham_toolbox_home_loc_set_color_rgb888, COLOR_TEAL);
-    } else {
-        set_text_cached(s, gsp_ham_toolbox_home_loc_set_text, "位置 · 配置");
-        set_color_cached(s, gsp_ham_toolbox_home_loc_set_color_rgb888, COLOR_AMBER);
-    }
+    (void)nmea;
+    (void)satellites;
     set_text_cached(s, gsp_ham_toolbox_home_place_set_text, ham_city_name(lat, lon));
     if (weather.valid) {
         snprintf(buffer, sizeof(buffer), "%.0f°", weather.temperature_c);
@@ -2214,6 +2195,88 @@ static void fmo_update_qth(struct app_ham *s, const char *address)
     set_text_cached(s, gsp_ham_toolbox_fmo_qth_set_text, value);
 }
 
+static bool fmo_grid_matches(const char *a, const char *b)
+{
+    if (!a || !b) return false;
+    while (*a && *b) {
+        while (*a == ' ' || *a == '\t') a++;
+        while (*b == ' ' || *b == '\t') b++;
+        if (!*a || !*b) break;
+        if (toupper((unsigned char)*a) != toupper((unsigned char)*b)) return false;
+        a++;
+        b++;
+    }
+    while (*a == ' ' || *a == '\t') a++;
+    while (*b == ' ' || *b == '\t') b++;
+    return *a == '\0' && *b == '\0';
+}
+
+static void fmo_format_raw_event(const char *raw, char *out, size_t capacity)
+{
+    if (!out || capacity == 0) return;
+    out[0] = '\0';
+    if (!raw || !raw[0]) return;
+    size_t used = 0;
+    unsigned column = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (const char *p = raw; *p && used + 2 < capacity; ++p) {
+        const char c = *p;
+        out[used++] = c;
+        column++;
+        if (in_string) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') in_string = false;
+        } else if (c == '"') {
+            in_string = true;
+        } else if ((c == ',' && column >= 42U) || (c == '{' && column >= 40U)) {
+            out[used++] = '\n';
+            column = 0;
+            continue;
+        }
+        if (column >= 56U) {
+            out[used++] = '\n';
+            column = 0;
+        }
+    }
+    while (used > 0 && out[used - 1] == '\n') used--;
+    out[used] = '\0';
+}
+
+static void fmo_update_raw_event(struct app_ham *s, const char *raw)
+{
+    char display[640];
+    fmo_format_raw_event(raw, display, sizeof(display));
+    if (strcmp(s->fmo_raw_shown, display) == 0) return;
+    const esp_gsp_err_t err =
+        gsp_ham_toolbox_fmo_raw_packet_text_set_text(s->ui, display);
+    if (err == ESP_GSP_OK) {
+        copy_text(s->fmo_raw_shown, sizeof(s->fmo_raw_shown), display);
+    } else {
+        remember_error(s, err);
+    }
+}
+
+static void fmo_set_compass_sector(struct app_ham *s, int sector)
+{
+    if (sector < 0 || sector > 8) sector = 8;
+    if (s->fmo_compass_sector == sector) return;
+    static const gsp_component_key_t keys[8] = {
+        GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS0,
+        GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS1,
+        GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS2,
+        GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS3,
+        GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS4,
+        GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS5,
+        GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS6,
+        GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS7,
+    };
+    for (int i = 0; i < 8; ++i) fmo_set_visible(s, keys[i], sector == i);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_COMPASS_IDLE, sector == 8);
+    s->fmo_compass_sector = sector;
+}
+
 static int32_t fmo_popup_address_center_for(const char *value)
 {
     const unsigned width = fmo_text_width_est(value, FMO_POPUP_ADDRESS_FONT_SIZE);
@@ -2309,6 +2372,13 @@ static void fmo_popup_hide(struct app_ham *s)
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP, false);
 }
 
+static void fmo_raw_popup_hide(struct app_ham *s)
+{
+    s->fmo_raw_popup_open = false;
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_RAW_BACKDROP, false);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_RAW_PANEL, false);
+}
+
 static void fmo_server_popup_hide(struct app_ham *s)
 {
     s->fmo_server_popup_open = false;
@@ -2320,6 +2390,7 @@ static void fmo_leave_page(struct app_ham *s, unsigned target)
 {
     if (s->page == PG_FMO && target != PG_FMO) {
         fmo_popup_hide(s);
+        fmo_raw_popup_hide(s);
         fmo_server_popup_hide(s);
     }
 }
@@ -2442,15 +2513,18 @@ static void refresh_fmo_server_picker(struct app_ham *s, const app_media_fmo_t *
 static void refresh_fmo(struct app_ham *s)
 {
     app_media_fmo_t fmo;
-    app_media_address_t address;
     svc_fmo_get(s, &fmo);
+    const bool request_active =
+        fmo.view.speaking && fmo.view.current_callsign[0];
+    char request_grid[12] = {0};
+    copy_text(request_grid, sizeof(request_grid),
+              request_active ? fmo.view.grid
+                             : (fmo.view.last_callsign[0] ? fmo.view.last_grid
+                                                          : fmo.view.grid));
 #ifdef ESP_PLATFORM
-    if (fmo.view.speaking && fmo.view.current_callsign[0]) {
-        app_media_fmo_request_address(fmo.view.grid);
-        svc_fmo_get(s, &fmo);
-    }
+    app_media_fmo_request_address(request_grid);
+    svc_fmo_get(s, &fmo);
 #endif
-    svc_address_get(s, &address);
     char buffer[190];
     const bool both = fmo.event_connected && fmo.station_connected;
     const bool active = fmo.view.speaking && fmo.view.current_callsign[0];
@@ -2474,18 +2548,43 @@ static void refresh_fmo(struct app_ham *s)
     if (s->fmo_popup_visible && s->fmo_server_popup_open) fmo_server_popup_hide(s);
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_BACKDROP, s->fmo_popup_visible);
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP, s->fmo_popup_visible);
-    const bool show_server_picker = s->fmo_server_popup_open && !s->fmo_popup_visible;
+    if (s->fmo_raw_popup_open && s->fmo_server_popup_open) fmo_server_popup_hide(s);
+    const bool show_server_picker = s->fmo_server_popup_open &&
+                                    !s->fmo_popup_visible && !s->fmo_raw_popup_open;
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_SERVER_BACKDROP, show_server_picker);
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_PICK_PANEL, show_server_picker);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_RAW_BACKDROP, s->fmo_raw_popup_open);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_RAW_PANEL, s->fmo_raw_popup_open);
     if (show_server_picker) refresh_fmo_server_picker(s, &fmo);
 
-    const char *hero_call = fmo.view.last_callsign[0]
-                                ? fmo.view.last_callsign
-                                : (fmo.view.current_callsign[0]
-                                       ? fmo.view.current_callsign : "-");
-    const ham_fmo_source_t hero_source = fmo.view.last_callsign[0]
-                                             ? fmo.view.last_source
-                                             : fmo.view.current_source;
+    const char *hero_call = "-";
+    const char *hero_grid = "";
+    ham_fmo_source_t hero_source = HAM_FMO_SOURCE_UNKNOWN;
+    uint32_t hero_qso_count = 0;
+    bool hero_qso_count_known = false;
+    bool hero_has_call = false;
+    if (active) {
+        hero_call = fmo.view.current_callsign;
+        hero_grid = fmo.view.grid;
+        hero_source = fmo.view.current_source;
+        hero_qso_count = fmo.view.current_qso_count;
+        hero_qso_count_known = fmo.view.current_qso_count_known;
+        hero_has_call = true;
+    } else if (fmo.view.last_callsign[0]) {
+        hero_call = fmo.view.last_callsign;
+        hero_grid = fmo.view.last_grid;
+        hero_source = fmo.view.last_source;
+        hero_qso_count = fmo.view.last_qso_count;
+        hero_qso_count_known = fmo.view.last_qso_count_known;
+        hero_has_call = true;
+    } else if (fmo.view.current_callsign[0]) {
+        hero_call = fmo.view.current_callsign;
+        hero_grid = fmo.view.grid;
+        hero_source = fmo.view.current_source;
+        hero_qso_count = fmo.view.current_qso_count;
+        hero_qso_count_known = fmo.view.current_qso_count_known;
+        hero_has_call = true;
+    }
     const bool hero_ai = hero_source == HAM_FMO_SOURCE_AI_PASSPORT;
     const bool hero_fmo = hero_source == HAM_FMO_SOURCE_FMO;
     const bool hero_software = hero_source == HAM_FMO_SOURCE_SOFTWARE;
@@ -2500,28 +2599,47 @@ static void refresh_fmo(struct app_ham *s)
         set_text_cached(s, gsp_ham_toolbox_fmo_main_source_text_set_text,
                         hero_fmo ? "FMO" : "软件");
     }
-    fmo_update_qth(s, address.valid ? address.text : "-");
 
-    fmo_render_tile_count(s, fmo.view.last_callsign, fmo.view.last_qso_count,
-                          fmo.view.last_qso_count_known);
+    const char *qth = "-";
+    if (hero_grid[0]) {
+        if (fmo.remote_address.valid &&
+                fmo_grid_matches(fmo.remote_address_grid, hero_grid)) {
+            qth = fmo.remote_address.text;
+        } else {
+            qth = hero_grid;
+        }
+    }
+    fmo_update_qth(s, qth);
+
+    fmo_render_tile_count(s, hero_has_call ? hero_call : NULL,
+                          hero_qso_count, hero_qso_count_known);
 
     double local_lat = s->settings.lat, local_lon = s->settings.lon, local_alt;
     bool nmea;
     int satellites;
     effective_location(s, &local_lat, &local_lon, &local_alt, &nmea, &satellites);
     double distance = 0.0, bearing = 0.0;
-    if (fmo.view.last_callsign[0] &&
-            fmo_grid_relative(local_lat, local_lon, fmo.view.last_grid, &distance, &bearing)) {
+    if (hero_has_call && hero_grid[0] &&
+            fmo_grid_relative(local_lat, local_lon, hero_grid, &distance, &bearing)) {
         snprintf(buffer, sizeof(buffer), "%.0f km", distance);
         set_text_cached(s, gsp_ham_toolbox_fmo_dist_set_text, buffer);
-        snprintf(buffer, sizeof(buffer), "%.0f° %s", bearing, bearing_name(bearing));
+        snprintf(buffer, sizeof(buffer), "%.0f°", bearing);
         set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, buffer);
+        const int sector = ((int)floor((bearing + 22.5) / 45.0)) & 7;
+        fmo_set_compass_sector(s, sector);
     } else {
         set_text_cached(s, gsp_ham_toolbox_fmo_dist_set_text, "-");
         set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, "-");
+        fmo_set_compass_sector(s, 8);
     }
-    set_text_cached(s, gsp_ham_toolbox_fmo_station_set_text,
-                    fmo.view.station[0] ? fmo.view.station : (fmo.host[0] ? fmo.host : "-"));
+    snprintf(buffer, sizeof(buffer), "服务器：%s",
+             fmo.view.station[0] ? fmo.view.station
+                                 : (fmo.host[0] ? fmo.host : "-"));
+    set_text_cached(s, gsp_ham_toolbox_fmo_station_set_text, buffer);
+    const bool show_raw = fmo.view.raw_event[0] != '\0';
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_STATION, true);
+    fmo_update_raw_event(s, show_raw ? fmo.view.raw_event
+                                     : "等待 FMO 原始事件…");
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_STATION_DOT, both);
 
     if (s->fmo_popup_visible) {
@@ -2535,9 +2653,11 @@ static void refresh_fmo(struct app_ham *s)
         set_color_cached(s, gsp_ham_toolbox_fmo_popup_call_set_color_rgb888,
                          fmo_device ? COLOR_AMBER :
                          (ai_passport ? COLOR_BLUE : COLOR_TEXT));
-        const char *popup_address = fmo.remote_address.valid
-                                        ? fmo.remote_address.text
-                                        : (fmo.view.grid[0] ? fmo.view.grid : "-");
+        const char *popup_address = fmo.view.grid[0] ? fmo.view.grid : "-";
+        if (fmo.remote_address.valid && fmo.view.grid[0] &&
+                fmo_grid_matches(fmo.remote_address_grid, fmo.view.grid)) {
+            popup_address = fmo.remote_address.text;
+        }
         fmo_update_popup_address(s, popup_address);
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_AI_BADGE, ai_passport);
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_SOURCE_TEXT,
@@ -2546,7 +2666,8 @@ static void refresh_fmo(struct app_ham *s)
             set_text_cached(s, gsp_ham_toolbox_fmo_popup_source_text_set_text,
                             fmo_device ? "FMO" : "软件");
         }
-        fmo_render_popup_count(s, fmo.view.current_callsign, fmo.view.current_qso_count,
+        fmo_render_popup_count(s, fmo.view.current_callsign,
+                               fmo.view.current_qso_count,
                                fmo.view.current_qso_count_known);
         const char *device = fmo.view.device;
         const char *antenna = fmo.view.antenna;
@@ -3597,10 +3718,16 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
                       sizeof(s->fmo_popup_dismissed_call),
                       s->fmo_popup_call_text);
             fmo_popup_hide(s);
-            fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_BACKDROP, false);
-            fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP, false);
         }
+    } else if (gsp_ham_toolbox_event_is_fmo_raw_open(event)) {
+        fmo_server_popup_hide(s);
+        s->fmo_raw_popup_open = true;
+        refresh_fmo(s);
+    } else if (gsp_ham_toolbox_event_is_fmo_raw_close(event)) {
+        fmo_raw_popup_hide(s);
+        refresh_fmo(s);
     } else if (gsp_ham_toolbox_event_is_fmo_server_popup(event)) {
+        fmo_raw_popup_hide(s);
         s->fmo_server_popup_open = true;
         refresh_fmo(s);
     } else if (gsp_ham_toolbox_event_is_fmo_server_popup_close(event)) {
@@ -3746,6 +3873,8 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
     s->ui = ui;
     s->page = PG_HOME;
     s->fmo_picker_tab = FMO_PICKER_ALL;
+    s->fmo_compass_sector = 8;
+    s->home_wifi_icon = -1;
     s->sw_selected = 5;
     s->sat_selected = 0;
     s->sat_search_origin = PG_SAT;

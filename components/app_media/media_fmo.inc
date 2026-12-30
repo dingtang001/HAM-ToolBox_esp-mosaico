@@ -24,6 +24,13 @@ static int fmo_send_current(void)
     return fmo_send_text(request, length);
 }
 
+static int fmo_send_user_info(void)
+{
+    char request[128];
+    const int length = ham_fmo_build_user_info(request, sizeof(request));
+    return fmo_send_text(request, length);
+}
+
 static int fmo_send_station_list(void)
 {
     char request[160];
@@ -341,6 +348,7 @@ static void fmo_ws_event_handler(void *handler_args, esp_event_base_t base,
                       ? "事件与站点通道已连接" : "部分通道已连接…");
         unlock_media();
         if (!event_client) {
+            (void)fmo_send_user_info();
             (void)fmo_send_current();
             (void)fmo_send_pinned_list();
             (void)fmo_send_station_list();
