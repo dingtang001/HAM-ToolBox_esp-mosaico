@@ -72,6 +72,14 @@ typedef struct {
 } app_media_location_t;
 
 typedef struct {
+    bool valid;
+    double lat;
+    double lon;
+    int64_t updated_unix;
+    char text[128];
+} app_media_address_t;
+
+typedef struct {
     bool refreshing;
     char date[16];
     char message[64];
@@ -101,6 +109,10 @@ typedef struct {
     int64_t callsign_seen_ms;
     char host[64];
     char status[96];
+    char remote_address_grid[16];
+    char remote_address_resolved_grid[16];
+    int64_t remote_address_requested_us;
+    app_media_address_t remote_address;
     ham_fmo_view_t view;
 } app_media_fmo_t;
 
@@ -115,6 +127,7 @@ void app_media_weather_get(app_media_weather_t *out);
 void app_media_weather_refresh(void);
 void app_media_set_weather_location(double lat, double lon, double alt_m);
 void app_media_location_get(app_media_location_t *out);
+void app_media_address_get(app_media_address_t *out);
 void app_media_ephemeris_get(app_media_ephemeris_t *out);
 void app_media_ephemeris_refresh(void);
 size_t app_media_sat_count(void);
@@ -156,14 +169,24 @@ void app_media_fmo_reconnect(void);
 void app_media_fmo_refresh_station(void);
 void app_media_fmo_log_page(unsigned page);
 void app_media_fmo_select_station(int uid);
+/** Asynchronously resolve the reverse-geocoded address for a remote FMO
+ * Maidenhead locator. Repeated calls with the same locator are cached. */
+void app_media_fmo_request_address(const char *grid);
 
 /** Display brightness: automatic LDR mode by default, manual via +/- steps. */
 int app_media_brightness_get(bool *automatic);
 void app_media_brightness_step(int delta);
+/** Apply a pending brightness target to the panel. Call only from the GSP/UI
+ * timer thread so CO5300 commands stay serialized with display updates. */
+bool app_media_brightness_apply(void);
 
 /** Consume one pending IMU page gesture: -1 left, +1 right, -2 up, +2 down.
  * Returns false when no gesture is pending. */
 bool app_media_gesture_get(int *direction);
+
+/** Read the latest stable display rotation (0/90/180/270 degrees) derived
+ * from BMI270 gravity. Returns false until orientation is available. */
+bool app_media_orientation_get(int *clockwise_degrees);
 
 #ifdef __cplusplus
 }

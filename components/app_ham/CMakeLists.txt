@@ -1,6 +1,7 @@
 ﻿idf_component_register(SRCS "app_ham.c"
     INCLUDE_DIRS "include"
-    REQUIRES esp-gsp app_core app_media esp_timer nvs_flash log esp_iris)
+    REQUIRES esp-gsp app_core app_media esp_timer nvs_flash log esp_iris
+    PRIV_REQUIRES app_display)
 
 include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/gsp_bundle.cmake")
 

@@ -14,6 +14,7 @@ list(APPEND EXTRA_COMPONENT_DIRS
     "${MOSAICO_BSP_ROOT}/components/mosaico_nand_storage"
     "${MOSAICO_BSP_ROOT}/components/mosaico_module_mgr"
     "${MOSAICO_BSP_ROOT}/components/mosaico_module_camera"
+    "${MOSAICO_BSP_ROOT}/components/mosaico_module_interact"
     "${MOSAICO_UTILS_ROOT}/mosaico-tools/components/esp_mosaico_app_recovery"
     "${MOSAICO_UTILS_ROOT}/mosaico-tools/components/esp_mosaico_gsp_bundle"
     "${MOSAICO_UTILS_ROOT}/mosaico-tools/components/esp_mosaico_gsp_iris")

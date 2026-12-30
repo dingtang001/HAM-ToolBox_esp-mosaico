@@ -26,20 +26,39 @@ typedef struct {
     char grid[12];
 } ham_fmo_qso_log_t;
 
+typedef enum {
+    HAM_FMO_SOURCE_UNKNOWN = 0,
+    HAM_FMO_SOURCE_FMO,
+    HAM_FMO_SOURCE_AI_PASSPORT,
+    HAM_FMO_SOURCE_SOFTWARE,
+} ham_fmo_source_t;
+
 typedef struct {
     char current_callsign[24];
     char grid[12];
     char last_callsign[24];
     char last_grid[12];
+    char device[32];
+    char antenna[32];
+    char host_device[32];
+    char host_antenna[32];
     char station[64];
     int station_uid;
     uint32_t qso_count;
+    uint32_t current_qso_count;
+    uint32_t last_qso_count;
     uint32_t event_count;
     uint32_t callsign_seq;
     uint32_t qso_page;
     bool speaking;
+    ham_fmo_source_t current_source;
+    ham_fmo_source_t last_source;
+    bool is_host;
+    bool cross_server;
     bool station_valid;
     bool qso_count_known;
+    bool current_qso_count_known;
+    bool last_qso_count_known;
     bool qso_log_valid;
     uint16_t station_count;
     uint16_t qso_log_count;
@@ -62,6 +81,9 @@ int ham_fmo_build_qso_page(char *out, size_t capacity, unsigned page, unsigned p
  * Returns true for a valid getListResponse. total is set to UINT32_MAX when absent. */
 bool ham_fmo_parse_qso_page_meta(const char *json, uint32_t *page, uint32_t *page_size,
                                  uint32_t *count, uint32_t *total);
+
+/** Count list rows whose destination callsign matches callsign (case-insensitive). */
+uint32_t ham_fmo_count_qso_callsign(const char *json, const char *callsign);
 
 #ifdef __cplusplus
 }

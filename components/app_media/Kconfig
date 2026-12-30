@@ -1,4 +1,12 @@
 menu "HAM Toolbox media and NMEA"
+    config HAM_IMU_ORIENTATION_ENABLE
+        bool "Keep the square display upright using the onboard BMI270"
+        default y
+        help
+            Samples the BMI270 accelerometer and gyroscope at 40 Hz. Gravity
+            selects the nearest stable 90-degree display orientation while the
+            gyroscope suppresses switches during movement and flat-board tilts.
+
     config HAM_IMU_GESTURE_ENABLE
         bool "Use the onboard BMI270 for optional IMU page flings"
         default n

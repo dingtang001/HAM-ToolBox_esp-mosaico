@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "app_media.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <math.h>
 #include <stdatomic.h>
@@ -42,6 +43,7 @@
 #include "ham_util.h"
 #include "mosaico_nand_storage.h"
 #include "mosaico_module_camera.h"
+#include "mosaico_module_interact.h"
 #include "mbedtls/platform_util.h"
 #include "nvs.h"
 #include "sdkconfig.h"
@@ -57,6 +59,9 @@ static const char *TAG = "app_media";
 #define AUDIO_BUF_SAMPLES 1024
 #define MIC_CHUNK_SAMPLES 512
 #define WEATHER_REFRESH_MS (15 * 60 * 1000)
+#define ADDRESS_RETRY_US 60000000LL
+#define ADDRESS_REFRESH_SEC (24 * 60 * 60)
+#define ADDRESS_RESPONSE_MAX 8192
 #define CELESTRAK_ACTIVE_CSV \
     "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv"
 #define EPHEM_LINE_MAX 512
@@ -65,6 +70,7 @@ static const char *TAG = "app_media";
 #define NET_WEATHER_BIT BIT1
 #define NET_EPHEM_BIT BIT2
 #define NET_FMO_BIT BIT3
+#define NET_FMO_ADDRESS_BIT BIT4
 
 typedef enum {
     MEDIA_CMD_RADIO_START = 1,
@@ -107,7 +113,7 @@ typedef struct {
 #if CONFIG_HAM_NMEA_UART_ENABLE
     TaskHandle_t nmea_task;
 #endif
-#if CONFIG_HAM_IMU_GESTURE_ENABLE
+#if CONFIG_HAM_IMU_GESTURE_ENABLE || CONFIG_HAM_IMU_ORIENTATION_ENABLE
     TaskHandle_t imu_task;
 #endif
     TaskHandle_t interact_task;
@@ -120,6 +126,7 @@ typedef struct {
 
     app_media_network_t network;
     app_media_weather_t weather;
+    app_media_address_t address;
     app_media_radio_t radio;
     app_media_cw_t cw;
     app_media_location_t nmea;
@@ -127,6 +134,7 @@ typedef struct {
     double weather_lon;
     double weather_alt;
     int64_t weather_requested_us;
+    int64_t address_requested_us;
 
     esp_codec_dev_handle_t speaker;
     esp_codec_dev_handle_t microphone;
@@ -188,10 +196,15 @@ typedef struct {
     size_t fmo_event_len;
     size_t fmo_station_len;
     bool fmo_started;
-    bool fmo_count_scanning;
-    uint32_t fmo_count_page;
-    uint32_t fmo_count_total;
+    bool fmo_call_scanning;
+    bool fmo_call_scan_restart;
+    uint32_t fmo_call_scan_page;
+    uint32_t fmo_call_scan_count;
+    char fmo_call_scan_target[24];
     atomic_int imu_gesture;
+#if CONFIG_HAM_IMU_ORIENTATION_ENABLE
+    atomic_int imu_orientation_deg;
+#endif
 } media_context_t;
 
 static media_context_t s_media;
@@ -625,6 +638,55 @@ static bool fetch_weather(double lat, double lon, app_media_weather_t *out)
     return true;
 }
 
+static bool fetch_address(double lat, double lon, app_media_address_t *out)
+{
+    char url[320];
+    snprintf(url, sizeof(url),
+             "https://api.bigdatacloud.net/data/reverse-geocode-client"
+             "?latitude=%.5f&longitude=%.5f&localityLanguage=zh-Hans",
+             lat, lon);
+    char *response = calloc(1, ADDRESS_RESPONSE_MAX);
+    if (!response) return false;
+    http_body_t body = {
+        .body = response,
+        .capacity = ADDRESS_RESPONSE_MAX,
+        .length = 0,
+    };
+    esp_http_client_config_t config = {
+        .url = url,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 12000,
+        .buffer_size = 1024,
+        .buffer_size_tx = 512,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .event_handler = weather_http_event,
+        .user_data = &body,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (!client) {
+        free(response);
+        return false;
+    }
+    esp_err_t err = esp_http_client_perform(client);
+    const int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+
+    app_media_address_t parsed = {0};
+    bool ok = err == ESP_OK && status == 200 && body.length > 0 &&
+              ham_geo_address_parse(response, parsed.text, sizeof(parsed.text));
+    free(response);
+    if (!ok) {
+        ESP_LOGW(TAG, "address request failed: %s status=%d", esp_err_to_name(err), status);
+        return false;
+    }
+    parsed.valid = true;
+    parsed.lat = lat;
+    parsed.lon = lon;
+    parsed.updated_unix = time(NULL);
+    *out = parsed;
+    return true;
+}
+
 static void weather_refresh_now(void)
 {
     double lat;
@@ -649,6 +711,63 @@ static void weather_refresh_now(void)
     }
 }
 
+static void address_refresh_now(void)
+{
+    double lat;
+    double lon;
+    lock_media();
+    lat = s_media.weather_lat;
+    lon = s_media.weather_lon;
+    unlock_media();
+
+    app_media_address_t address;
+    const bool ok = fetch_address(lat, lon, &address);
+    lock_media();
+    if (ok && fabs(lat - s_media.weather_lat) <= 0.01 &&
+            fabs(lon - s_media.weather_lon) <= 0.01) {
+        s_media.address = address;
+    }
+    s_media.address_requested_us = esp_timer_get_time();
+    unlock_media();
+}
+
+static void fmo_remote_address_refresh_now(void)
+{
+    char grid[16];
+    lock_media();
+    copy_text(grid, sizeof(grid), s_media.fmo.remote_address_grid);
+    unlock_media();
+    if (!grid[0]) return;
+
+    double lat = 0.0;
+    double lon = 0.0;
+    app_media_address_t address = {0};
+    const bool ok = ham_grid_to_latlon(grid, &lat, &lon) &&
+                    fetch_address(lat, lon, &address);
+    const int64_t requested_us = esp_timer_get_time();
+    lock_media();
+    if (strcmp(grid, s_media.fmo.remote_address_grid) == 0) {
+        s_media.fmo.remote_address_requested_us = requested_us;
+        copy_text(s_media.fmo.remote_address_resolved_grid,
+                  sizeof(s_media.fmo.remote_address_resolved_grid), grid);
+        if (ok) {
+            s_media.fmo.remote_address = address;
+        } else {
+            memset(&s_media.fmo.remote_address, 0, sizeof(s_media.fmo.remote_address));
+        }
+    } else {
+        /* A newer caller arrived while the request was in flight. Let the
+         * network worker start that request immediately on the next pass. */
+        s_media.fmo.remote_address_requested_us = 0;
+    }
+    unlock_media();
+    if (ok) {
+        ESP_LOGI(TAG, "FMO remote address %s: %s", grid, address.text);
+    } else {
+        ESP_LOGW(TAG, "FMO remote address request failed: %s", grid);
+    }
+}
+
 #include "media_sat.inc"
 #include "media_fmo.inc"
 #include "media_web.inc"
@@ -659,7 +778,8 @@ static void network_worker(void *arg)
     (void)arg;
     for (;;) {
         const EventBits_t bits = xEventGroupWaitBits(
-            s_media.events, NET_ONLINE_BIT | NET_WEATHER_BIT | NET_EPHEM_BIT | NET_FMO_BIT,
+            s_media.events,
+            NET_ONLINE_BIT | NET_WEATHER_BIT | NET_EPHEM_BIT | NET_FMO_BIT | NET_FMO_ADDRESS_BIT,
             pdTRUE, pdFALSE, pdMS_TO_TICKS(1000));
         if (!s_media.network.configured) {
             continue;
@@ -689,17 +809,41 @@ static void network_worker(void *arg)
         const int today = (int)(now / 86400);
         bool ephem_due;
         bool weather_due;
+        bool address_due;
+        bool fmo_address_due;
         lock_media();
         ephem_due = (bits & NET_EPHEM_BIT) || s_media.ephem_last_day != today;
         const int64_t elapsed_us = esp_timer_get_time() - s_media.weather_requested_us;
+        const int64_t address_elapsed_us = esp_timer_get_time() - s_media.address_requested_us;
         weather_due = (bits & NET_WEATHER_BIT) || (!s_media.weather.valid && elapsed_us > 60000000LL) ||
                       elapsed_us > (int64_t)WEATHER_REFRESH_MS * 1000;
+        address_due = (bits & NET_WEATHER_BIT) ||
+                      (s_media.address.valid
+                           ? (now - s_media.address.updated_unix >= ADDRESS_REFRESH_SEC)
+                           : (s_media.address_requested_us == 0 ||
+                              address_elapsed_us > ADDRESS_RETRY_US));
+        const int64_t fmo_address_elapsed_us =
+            esp_timer_get_time() - s_media.fmo.remote_address_requested_us;
+        const bool fmo_remote_ready =
+            s_media.fmo.remote_address.valid &&
+            strcmp(s_media.fmo.remote_address_grid,
+                   s_media.fmo.remote_address_resolved_grid) == 0 &&
+            now - s_media.fmo.remote_address.updated_unix < ADDRESS_REFRESH_SEC;
+        fmo_address_due = s_media.fmo.remote_address_grid[0] && !fmo_remote_ready &&
+                          (s_media.fmo.remote_address_requested_us == 0 ||
+                           fmo_address_elapsed_us > ADDRESS_RETRY_US);
         unlock_media();
         if (ephem_due) {
             ephemeris_refresh_now();
         }
         if (weather_due) {
             weather_refresh_now();
+        }
+        if (address_due) {
+            address_refresh_now();
+        }
+        if (fmo_address_due) {
+            fmo_remote_address_refresh_now();
         }
         vTaskDelay(pdMS_TO_TICKS(200));
     }
@@ -1147,7 +1291,7 @@ static void handle_command(media_cmd_t *cmd)
         (void)fmo_send_current();
         (void)fmo_send_station_list();
         (void)fmo_send_qso_latest();
-        if (!s_media.fmo.view.qso_count_known) fmo_start_count_scan();
+        fmo_refresh_known_call_count();
         break;
     case MEDIA_CMD_FMO_LOG_PAGE:
         if (cmd->value >= 0) {
@@ -1307,6 +1451,9 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     atomic_init(&s_media.sstv_stop, true);
     atomic_init(&s_media.sstv_task_running, false);
     atomic_init(&s_media.imu_gesture, 0);
+#if CONFIG_HAM_IMU_ORIENTATION_ENABLE
+    atomic_init(&s_media.imu_orientation_deg, -1);
+#endif
     atomic_init(&s_media.settings_version, 0);
     atomic_init(&s_media.radio_stream_generation, 0);
     atomic_init(&s_media.brightness_target, 60);
@@ -1358,9 +1505,9 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
         ESP_LOGW(TAG, "NMEA task allocation failed");
     }
 #endif
-#if CONFIG_HAM_IMU_GESTURE_ENABLE
-    if (xTaskCreate(imu_gesture_task, "imu_gesture", 4096, NULL, 4, &s_media.imu_task) != pdPASS) {
-        ESP_LOGW(TAG, "IMU gesture task allocation failed");
+#if CONFIG_HAM_IMU_GESTURE_ENABLE || CONFIG_HAM_IMU_ORIENTATION_ENABLE
+    if (xTaskCreate(imu_task, "imu", 4096, NULL, 4, &s_media.imu_task) != pdPASS) {
+        ESP_LOGW(TAG, "IMU task allocation failed");
     }
 #endif
     if (s_media.cw_key_events &&
@@ -1405,6 +1552,16 @@ void app_media_brightness_step(int delta)
     atomic_store(&s_media.brightness_target, current);
 }
 
+bool app_media_brightness_apply(void)
+{
+    const int target = atomic_load(&s_media.brightness_target);
+    const int applied = atomic_load(&s_media.brightness_applied);
+    if (target < 0 || target > 100 || target == applied) return false;
+    if (bsp_display_brightness_set(target) != ESP_OK) return false;
+    atomic_store(&s_media.brightness_applied, target);
+    return true;
+}
+
 void app_media_network_get(app_media_network_t *out)
 {
     if (!out) return;
@@ -1436,7 +1593,11 @@ void app_media_set_weather_location(double lat, double lon, double alt_m)
     s_media.weather_lat = lat;
     s_media.weather_lon = lon;
     s_media.weather_alt = alt_m;
-    if (moved) s_media.weather.valid = false;
+    if (moved) {
+        s_media.weather.valid = false;
+        s_media.address.valid = false;
+        s_media.address_requested_us = 0;
+    }
     unlock_media();
     if (moved && s_media.events) xEventGroupSetBits(s_media.events, NET_WEATHER_BIT);
 }
@@ -1446,6 +1607,14 @@ void app_media_location_get(app_media_location_t *out)
     if (!out) return;
     lock_media();
     *out = s_media.nmea;
+    unlock_media();
+}
+
+void app_media_address_get(app_media_address_t *out)
+{
+    if (!out) return;
+    lock_media();
+    *out = s_media.address;
     unlock_media();
 }
 

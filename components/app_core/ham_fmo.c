@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "ham_fmo.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -33,6 +34,134 @@ static bool json_number(cJSON *obj, const char *name, double *out)
     if (!cJSON_IsNumber(item)) return false;
     *out = item->valuedouble;
     return true;
+}
+
+static const char *json_first_string(cJSON *obj, const char *const *names, size_t count)
+{
+    if (!obj) return NULL;
+    for (size_t i = 0; i < count; ++i) {
+        const char *value = json_string(obj, names[i]);
+        if (value && value[0]) return value;
+    }
+    return NULL;
+}
+
+static const char *json_reachability_string(cJSON *data, const char *const *keys,
+                                            size_t key_count)
+{
+    const char *value = json_first_string(data, keys, key_count);
+    if (value) return value;
+    static const char *const containers[] = {
+        "reachability", "reachable", "physical", "phy", "beacon", "info", "user",
+    };
+    for (size_t i = 0; i < sizeof(containers) / sizeof(containers[0]); ++i) {
+        cJSON *child = cJSON_GetObjectItem(data, containers[i]);
+        if (!cJSON_IsObject(child)) continue;
+        value = json_first_string(child, keys, key_count);
+        if (value) return value;
+    }
+    return NULL;
+}
+
+static const char *skip_json_spaces(const char *text)
+{
+    while (text && (*text == ' ' || *text == '\t')) text++;
+    return text;
+}
+
+static bool callsign_has_ai_prefix(const char *callsign)
+{
+    const char *text = skip_json_spaces(callsign);
+    return text && (text[0] == 'P' || text[0] == 'p') && text[1] == '-';
+}
+
+static const char *callsign_without_ai_prefix(const char *callsign)
+{
+    const char *text = skip_json_spaces(callsign);
+    if (text && (text[0] == 'P' || text[0] == 'p') && text[1] == '-') {
+        text = skip_json_spaces(text + 2);
+    }
+    return text;
+}
+
+static bool callsigns_equal(const char *a, const char *b)
+{
+    if (!a || !b) return false;
+    a = callsign_without_ai_prefix(a);
+    b = callsign_without_ai_prefix(b);
+    while (*a && *b) {
+        while (*a == ' ' || *a == '\t') a++;
+        while (*b == ' ' || *b == '\t') b++;
+        if (!*a || !*b) break;
+        if (toupper((unsigned char)*a) != toupper((unsigned char)*b)) return false;
+        a++;
+        b++;
+    }
+    while (*a == ' ' || *a == '\t') a++;
+    while (*b == ' ' || *b == '\t') b++;
+    return *a == '\0' && *b == '\0';
+}
+
+static bool ascii_contains_ci(const char *text, const char *needle)
+{
+    if (!text || !needle || !needle[0]) return false;
+    for (const char *start = text; *start; ++start) {
+        const char *a = start;
+        const char *b = needle;
+        while (*a && *b &&
+               tolower((unsigned char)*a) == tolower((unsigned char)*b)) {
+            a++;
+            b++;
+        }
+        if (!*b) return true;
+    }
+    return false;
+}
+
+static bool native_fmo_grid(const char *grid)
+{
+    if (!grid) return false;
+    const size_t length = strlen(grid);
+    if (length != 6 && length != 8) return false;
+    if (grid[0] < 'A' || grid[0] > 'R' || grid[1] < 'A' || grid[1] > 'R') return false;
+    if (!isdigit((unsigned char)grid[2]) || !isdigit((unsigned char)grid[3])) return false;
+    if (grid[4] < 'a' || grid[4] > 'x' || grid[5] < 'a' || grid[5] > 'x') return false;
+    if (length == 8 &&
+            (!isdigit((unsigned char)grid[6]) || !isdigit((unsigned char)grid[7]))) return false;
+    return true;
+}
+
+static ham_fmo_source_t classify_source(const char *raw_call, cJSON *data, const char *grid)
+{
+    if (callsign_has_ai_prefix(raw_call)) return HAM_FMO_SOURCE_AI_PASSPORT;
+
+    static const char *const source_keys[] = {
+        "source", "sourceType", "clientType", "deviceType",
+    };
+    const char *source = json_first_string(data, source_keys,
+                                           sizeof(source_keys) / sizeof(source_keys[0]));
+    if (source) {
+        if ((ascii_contains_ci(source, "ai") && ascii_contains_ci(source, "passport")) ||
+                ascii_contains_ci(source, "ai-passport") ||
+                ascii_contains_ci(source, "ai_passport")) {
+            return HAM_FMO_SOURCE_AI_PASSPORT;
+        }
+        if (ascii_contains_ci(source, "fmo") || ascii_contains_ci(source, "hardware") ||
+                ascii_contains_ci(source, "device")) {
+            return HAM_FMO_SOURCE_FMO;
+        }
+        if (ascii_contains_ci(source, "software") || ascii_contains_ci(source, "client") ||
+                ascii_contains_ci(source, "web") || ascii_contains_ci(source, "app")) {
+            return HAM_FMO_SOURCE_SOFTWARE;
+        }
+    }
+
+    /* FMO 4.3.5 does not emit a source field. Native FMO hardware forwards a
+     * canonical six/eight-character locator (AA00aa), while software clients
+     * in the observed stream send an all-uppercase locator or an empty value.
+     * Classify each event independently because the same callsign can switch
+     * between the two sources. */
+    return native_fmo_grid(grid) ? HAM_FMO_SOURCE_FMO : HAM_FMO_SOURCE_SOFTWARE;
 }
 
 static bool parse_qso_list_data(cJSON *data, uint32_t *page, uint32_t *page_size,
@@ -83,25 +212,74 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
     cJSON *data = cJSON_GetObjectItem(root, "data");
     if (type && sub && cJSON_IsObject(data) && strcmp(type, "qso") == 0) {
         if (strcmp(sub, "callsign") == 0) {
-            const char *call = json_string(data, "callsign");
+            const char *raw_call = json_string(data, "callsign");
+            const char *call = callsign_without_ai_prefix(raw_call);
             const char *grid = json_string(data, "grid");
+            const ham_fmo_source_t source = classify_source(raw_call, data, grid);
             cJSON *speak = cJSON_GetObjectItem(data, "isSpeaking");
+            cJSON *host_item = cJSON_GetObjectItem(data, "isHost");
+            cJSON *cross_item = cJSON_GetObjectItem(data, "crossServer");
             const bool speaking = cJSON_IsBool(speak) ? cJSON_IsTrue(speak) : false;
+            const bool is_host = cJSON_IsBool(host_item) ? cJSON_IsTrue(host_item) : false;
+            const bool cross_server = cJSON_IsBool(cross_item) ? cJSON_IsTrue(cross_item) : false;
+            static const char *const device_keys[] = {
+                "deviceName", "device_name", "rigName", "rig_name", "rig", "radio",
+                "device", "RIG",
+            };
+            static const char *const antenna_keys[] = {
+                "antenna", "antName", "ant_name", "ant", "ANT",
+            };
+            const char *device = json_reachability_string(data, device_keys,
+                                                           sizeof(device_keys) / sizeof(device_keys[0]));
+            const char *antenna = json_reachability_string(data, antenna_keys,
+                                                            sizeof(antenna_keys) / sizeof(antenna_keys[0]));
+            if (is_host) {
+                if ((!device || !device[0]) && view->host_device[0]) device = view->host_device;
+                if ((!antenna || !antenna[0]) && view->host_antenna[0]) antenna = view->host_antenna;
+            }
             if (speaking && call && call[0]) {
-                if (view->current_callsign[0] && strcmp(view->current_callsign, call) != 0) {
+                const bool same_active = view->speaking && view->current_callsign[0] &&
+                                         strcmp(view->current_callsign, call) == 0;
+                if (!same_active) {
+                    if (view->current_callsign[0]) {
+                        copy_field(view->last_callsign, sizeof(view->last_callsign),
+                                   view->current_callsign);
+                        copy_field(view->last_grid, sizeof(view->last_grid), view->grid);
+                        view->last_qso_count = view->current_qso_count;
+                        view->last_qso_count_known = view->current_qso_count_known;
+                        view->last_source = view->current_source;
+                    }
+                    copy_field(view->current_callsign, sizeof(view->current_callsign), call);
+                    copy_field(view->grid, sizeof(view->grid), grid);
+                    copy_field(view->device, sizeof(view->device), device);
+                    copy_field(view->antenna, sizeof(view->antenna), antenna);
+                    view->current_qso_count = 0;
+                    view->current_qso_count_known = false;
+                    view->current_source = source;
+                    view->callsign_seq++;
+                } else {
+                    if (grid && grid[0]) copy_field(view->grid, sizeof(view->grid), grid);
+                    if (device && device[0]) copy_field(view->device, sizeof(view->device), device);
+                    if (antenna && antenna[0])
+                        copy_field(view->antenna, sizeof(view->antenna), antenna);
+                    if (source != HAM_FMO_SOURCE_UNKNOWN) view->current_source = source;
+                }
+                view->speaking = true;
+                view->is_host = is_host;
+                view->cross_server = cross_server;
+                view->event_count++;
+            } else {
+                if (view->speaking && view->current_callsign[0]) {
                     copy_field(view->last_callsign, sizeof(view->last_callsign),
                                view->current_callsign);
                     copy_field(view->last_grid, sizeof(view->last_grid), view->grid);
-                }
-                copy_field(view->current_callsign, sizeof(view->current_callsign), call);
-                copy_field(view->grid, sizeof(view->grid), grid);
-                view->speaking = true;
-                view->callsign_seq++;
-                view->event_count++;
-            } else {
-                if (!view->current_callsign[0] && call && call[0]) {
+                    view->last_qso_count = view->current_qso_count;
+                    view->last_qso_count_known = view->current_qso_count_known;
+                    view->last_source = view->current_source;
+                } else if (!view->current_callsign[0] && call && call[0]) {
                     copy_field(view->last_callsign, sizeof(view->last_callsign), call);
                     copy_field(view->last_grid, sizeof(view->last_grid), grid);
+                    view->last_source = source;
                 }
                 view->speaking = false;
                 view->event_count++;
@@ -130,6 +308,7 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
                             log->timestamp = (int64_t)value;
                         const char *call = json_string(item, "toCallsign");
                         if (!call) call = json_string(item, "callsign");
+                        call = callsign_without_ai_prefix(call);
                         copy_field(log->callsign, sizeof(log->callsign), call);
                         copy_field(log->grid, sizeof(log->grid), json_string(item, "grid"));
                         if (log->callsign[0]) view->qso_log_count++;
@@ -252,7 +431,25 @@ bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json)
     const char *sub = json_string(root, "subType");
     cJSON *data = cJSON_GetObjectItem(root, "data");
     bool recognized = false;
-    if (type && sub && strcmp(type, "station") == 0 && cJSON_IsObject(data)) {
+    if (type && sub && strcmp(type, "config") == 0 && cJSON_IsObject(data)) {
+        if (strcmp(sub, "getUserPhyDeviceNameResponse") == 0) {
+            const char *name = json_string(data, "deviceName");
+            if (name) {
+                copy_field(view->host_device, sizeof(view->host_device), name);
+                if (view->speaking && view->is_host)
+                    copy_field(view->device, sizeof(view->device), name);
+            }
+            recognized = true;
+        } else if (strcmp(sub, "getUserPhyAntResponse") == 0) {
+            const char *ant = json_string(data, "ant");
+            if (ant) {
+                copy_field(view->host_antenna, sizeof(view->host_antenna), ant);
+                if (view->speaking && view->is_host)
+                    copy_field(view->antenna, sizeof(view->antenna), ant);
+            }
+            recognized = true;
+        }
+    } else if (type && sub && strcmp(type, "station") == 0 && cJSON_IsObject(data)) {
         if (strcmp(sub, "getCurrentResponse") == 0) {
             const char *name = json_string(data, "name");
             double uid = -1.0;
@@ -292,6 +489,32 @@ bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json)
     }
     cJSON_Delete(root);
     return recognized;
+}
+
+uint32_t ham_fmo_count_qso_callsign(const char *json, const char *callsign)
+{
+    if (!json || !callsign || !callsign[0]) return 0;
+    cJSON *root = cJSON_Parse(json);
+    if (!root) return 0;
+    const char *type = json_string(root, "type");
+    const char *sub = json_string(root, "subType");
+    cJSON *data = cJSON_GetObjectItem(root, "data");
+    cJSON *list = cJSON_IsObject(data) ? cJSON_GetObjectItem(data, "list") : NULL;
+    uint32_t matches = 0;
+    if (type && sub && strcmp(type, "qso") == 0 && strcmp(sub, "getListResponse") == 0 &&
+            cJSON_IsArray(list)) {
+        static const char *const keys[] = {
+            "toCallsign", "callSign", "callsign", "call", "toCall",
+        };
+        cJSON *item = NULL;
+        cJSON_ArrayForEach(item, list) {
+            if (!cJSON_IsObject(item)) continue;
+            const char *call = json_first_string(item, keys, sizeof(keys) / sizeof(keys[0]));
+            if (callsigns_equal(call, callsign)) matches++;
+        }
+    }
+    cJSON_Delete(root);
+    return matches;
 }
 
 static int build(char *out, size_t capacity, const char *text)

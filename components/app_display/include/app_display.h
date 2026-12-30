@@ -13,6 +13,10 @@ extern "C" {
  * Returns ESP_OK or an initialization error; output unchanged on failure. */
 esp_err_t app_display_init(esp_gsp_esp_lcd_config_t *out_config);
 
+/** Rotate the CO5300 panel and synchronized touch orientation at runtime.
+ * Accepts 0, 90, 180 or 270 degrees. */
+esp_err_t app_display_set_rotation(int degrees);
+
 #ifdef __cplusplus
 }
 #endif

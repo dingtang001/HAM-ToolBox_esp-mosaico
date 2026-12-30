@@ -11,6 +11,9 @@
 #include <time.h>
 
 #include "app_media.h"
+#ifdef ESP_PLATFORM
+#include "app_display.h"
+#endif
 #include "bundle_gsp.h"
 #include "ham_exam.h"
 #include "ham_fmo.h"
@@ -38,6 +41,10 @@ static const char *TAG = "app_ham";
 #define SAT_LIST_PAGE_SIZE 5
 #define SAT_ORBIT_MAX_VISIBLE 8
 #define SAT_ORBIT_POINTS 48
+#define FMO_QTH_VIEW_WIDTH 290
+#define FMO_QTH_PADDING_X 14
+#define FMO_POPUP_ADDRESS_VIEW_WIDTH 400
+#define FMO_POPUP_ADDRESS_FONT_SIZE 24
 #define EXAM_MAGIC 0x48455831u
 #define TRACKED_MAGIC 0x48545231u
 
@@ -51,12 +58,14 @@ static const char *TAG = "app_ham";
 #define COLOR_GREEN 0x8CDF77u
 #define COLOR_BLUE 0x66B8FFu
 #define COLOR_DIM 0x24394Au
+#define COLOR_YELLOW 0xFFD43Bu
 
 enum {
     PG_HOME = 0, PG_MENU, PG_RADIO, PG_SETTINGS, PG_EXAM, PG_EXAM_QUIZ,
     PG_SHORTWAVE, PG_CW, PG_SAT, PG_SAT_LIST, PG_SAT_DETAIL, PG_SAT_SEARCH,
     PG_SSTV, PG_FMO, PG_KEYBOARD,
-    PG_CW_KEYBOARD, PG_SHORTWAVE_DETAIL, PG_FMO_SERVERS, PG_FMO_LOGS, PG_COUNT
+    PG_CW_KEYBOARD, PG_SHORTWAVE_DETAIL, PG_FMO_SERVERS, PG_FMO_LOGS,
+    PG_WEATHER_DETAIL, PG_COUNT
 };
 enum { KB_URL = 0, KB_CW, KB_SAT_SEARCH, KB_FMO_HOST };
 
@@ -75,6 +84,7 @@ static const ham_vis_fn_t s_page_vis[PG_COUNT] = {
     gsp_ham_toolbox_pg_keyboard_set_visible, gsp_ham_toolbox_pg_cw_keyboard_set_visible,
     gsp_ham_toolbox_pg_shortwave_detail_set_visible,
     gsp_ham_toolbox_pg_fmo_servers_set_visible, gsp_ham_toolbox_pg_fmo_logs_set_visible,
+    gsp_ham_toolbox_pg_weather_detail_set_visible,
 };
 
 static const gsp_component_key_t s_page_keys[PG_COUNT] = {
@@ -88,6 +98,7 @@ static const gsp_component_key_t s_page_keys[PG_COUNT] = {
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_KEYBOARD, GSP_HAM_TOOLBOX_OBJ_KEY_PG_CW_KEYBOARD,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SHORTWAVE_DETAIL,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_SERVERS, GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_LOGS,
+    GSP_HAM_TOOLBOX_OBJ_KEY_PG_WEATHER_DETAIL,
 };
 
 static const unsigned s_page_ring[] = {
@@ -127,6 +138,8 @@ struct app_ham {
     esp_gsp_handle_t ui;
     void *timer;
     void *transition_timer;
+    void *orientation_timer;
+    int display_rotation;
     unsigned page, keyboard_origin, ticks;
     unsigned transition_from, transition_to;
     int transition_dx, transition_dy;
@@ -134,7 +147,7 @@ struct app_ham {
     bool transitioning;
     int pending_gesture;
     esp_gsp_err_t last_error;
-    text_cache_t tcache[80];
+    text_cache_t tcache[96];
     unsigned tcache_count;
     color_cache_t ccache[32];
     unsigned ccache_count;
@@ -179,6 +192,16 @@ struct app_ham {
     int kb_target, kb_charset;
     char kb_buf[240];
     char radio_current_title[64], radio_current_url[300];
+    double service_lat, service_lon, service_alt;
+    bool service_location_valid, service_nmea;
+    char fmo_qth_text[128];
+    unsigned fmo_qth_scroll_limit, fmo_qth_scroll_x, fmo_qth_scroll_pause;
+    char fmo_popup_address_text[128];
+    unsigned fmo_popup_address_scroll_limit, fmo_popup_address_scroll_pause;
+    int32_t fmo_popup_address_x, fmo_popup_address_center_x;
+    char fmo_popup_call_text[24];
+    bool fmo_popup_visible, fmo_server_popup_open;
+    void *fmo_scroll_timer;
     int search_offset;
     size_t search_total;
     ham_sat_gp_t search_results[SEARCH_PAGE_SIZE];
@@ -193,6 +216,7 @@ struct app_ham {
     app_media_sstv_t sim_sstv;
     app_media_fmo_t sim_fmo;
     app_media_location_t sim_location;
+    app_media_address_t sim_address;
     char sim_fmo_host[64];
     unsigned sim_radio_ticks, sim_cw_ticks, sim_sstv_ticks, sim_fmo_ticks;
     uint8_t sim_sstv_image[SSTV_BYTES];
@@ -266,7 +290,7 @@ static esp_gsp_err_t set_text_cached(struct app_ham *s, ham_text_fn_t fn, const 
         }
     }
     const esp_gsp_err_t err = fn(s->ui, value);
-    if (err == ESP_GSP_OK && s->tcache_count < 80) {
+    if (err == ESP_GSP_OK && s->tcache_count < 96) {
         s->tcache[s->tcache_count].fn = fn;
         copy_text(s->tcache[s->tcache_count].value, sizeof(s->tcache[s->tcache_count].value), value);
         s->tcache_count++;
@@ -464,6 +488,12 @@ static void host_sim_init(struct app_ham *s)
     s->sim_sstv.decoder_status = SSTV_WAITING;
     copy_text(s->sim_sstv.status, sizeof(s->sim_sstv.status), "Robot36 · 等待操作");
     copy_text(s->sim_fmo.status, sizeof(s->sim_fmo.status), "请填写 FMO 主机地址");
+    s->sim_address.valid = true;
+    s->sim_address.lat = s->settings.lat;
+    s->sim_address.lon = s->settings.lon;
+    s->sim_address.updated_unix = (int64_t)time(NULL);
+    copy_text(s->sim_address.text, sizeof(s->sim_address.text),
+              "新疆维吾尔自治区巴音郭楞蒙古自治州若羌县");
     host_make_sstv_pattern(s->sim_sstv_image);
 }
 
@@ -512,16 +542,34 @@ static void host_sim_tick(struct app_ham *s)
         s->sim_fmo.event_connected = true;
         s->sim_fmo.station_connected = true;
         copy_text(s->sim_fmo.status, sizeof(s->sim_fmo.status), "模拟已连接（未访问真实主机）");
-        copy_text(s->sim_fmo.view.current_callsign, sizeof(s->sim_fmo.view.current_callsign), "BH1ABC");
-        copy_text(s->sim_fmo.view.grid, sizeof(s->sim_fmo.view.grid), "PN26");
-        copy_text(s->sim_fmo.view.last_callsign, sizeof(s->sim_fmo.view.last_callsign), "BG2HFY");
-        copy_text(s->sim_fmo.view.last_grid, sizeof(s->sim_fmo.view.last_grid), "OM89bv");
+        copy_text(s->sim_fmo.view.current_callsign, sizeof(s->sim_fmo.view.current_callsign), "BI4XLD");
+        copy_text(s->sim_fmo.view.grid, sizeof(s->sim_fmo.view.grid), "PN25jc");
+        copy_text(s->sim_fmo.view.last_callsign, sizeof(s->sim_fmo.view.last_callsign), "BA4VAB");
+        copy_text(s->sim_fmo.view.last_grid, sizeof(s->sim_fmo.view.last_grid), "PM01eu");
+        copy_text(s->sim_fmo.view.device, sizeof(s->sim_fmo.view.device), "QUANSHENG UV-K5");
+        copy_text(s->sim_fmo.view.antenna, sizeof(s->sim_fmo.view.antenna), "J型天线");
         copy_text(s->sim_fmo.view.station, sizeof(s->sim_fmo.view.station), "哈尔滨演示站点");
-        s->sim_fmo.view.speaking = (s->sim_fmo_ticks % 12) < 8;
+        s->sim_fmo.view.speaking = s->sim_fmo_ticks >= 3 && s->sim_fmo_ticks < 12;
+        s->sim_fmo.view.callsign_seq = 1;
+        s->sim_fmo.view.current_source = HAM_FMO_SOURCE_AI_PASSPORT;
+        s->sim_fmo.view.last_source = HAM_FMO_SOURCE_FMO;
+        s->sim_fmo.remote_address.valid = true;
+        s->sim_fmo.remote_address.lat = 45.10417;
+        s->sim_fmo.remote_address.lon = 124.79167;
+        copy_text(s->sim_fmo.remote_address_grid,
+                  sizeof(s->sim_fmo.remote_address_grid), "PN25JC");
+        copy_text(s->sim_fmo.remote_address_resolved_grid,
+                  sizeof(s->sim_fmo.remote_address_resolved_grid), "PN25JC");
+        copy_text(s->sim_fmo.remote_address.text,
+                  sizeof(s->sim_fmo.remote_address.text), "吉林省松原市宁江区");
         s->sim_fmo.view.station_uid = 441;
         s->sim_fmo.view.station_valid = true;
         s->sim_fmo.view.qso_count = 128;
         s->sim_fmo.view.qso_count_known = true;
+        s->sim_fmo.view.current_qso_count = 0;
+        s->sim_fmo.view.current_qso_count_known = true;
+        s->sim_fmo.view.last_qso_count = 3;
+        s->sim_fmo.view.last_qso_count_known = true;
         s->sim_fmo.view.event_count = s->sim_fmo_ticks;
         s->sim_fmo.view.station_count = 3;
         s->sim_fmo.view.stations[0].uid = 441;
@@ -566,6 +614,14 @@ static void svc_location_get(struct app_ham *s, app_media_location_t *out)
     (void)s; app_media_location_get(out);
 #else
     *out = s->sim_location;
+#endif
+}
+static void svc_address_get(struct app_ham *s, app_media_address_t *out)
+{
+#ifdef ESP_PLATFORM
+    (void)s; app_media_address_get(out);
+#else
+    *out = s->sim_address;
 #endif
 }
 static void svc_ephemeris_get(struct app_ham *s, app_media_ephemeris_t *out)
@@ -785,15 +841,6 @@ static void svc_fmo_set_host(struct app_ham *s, const char *host)
               host[0] ? "正在模拟连接 FMO 主机…" : "请填写 FMO 主机地址");
 #endif
 }
-static void svc_fmo_reconnect(struct app_ham *s)
-{
-#ifdef ESP_PLATFORM
-    (void)s; app_media_fmo_reconnect();
-#else
-    s->sim_fmo_ticks = 0; s->sim_fmo.event_connected = false; s->sim_fmo.station_connected = false;
-    ham_fmo_view_reset(&s->sim_fmo.view);
-#endif
-}
 static void svc_fmo_refresh(struct app_ham *s)
 {
 #ifdef ESP_PLATFORM
@@ -852,6 +899,30 @@ static void effective_location(struct app_ham *s, double *lat, double *lon,
     }
 }
 
+static void sync_service_location(struct app_ham *s)
+{
+#ifdef ESP_PLATFORM
+    double lat = 0.0, lon = 0.0, alt = 0.0;
+    bool nmea = false;
+    int satellites = 0;
+    effective_location(s, &lat, &lon, &alt, &nmea, &satellites);
+    const bool changed = !s->service_location_valid || nmea != s->service_nmea ||
+                         fabs(lat - s->service_lat) > 0.001 ||
+                         fabs(lon - s->service_lon) > 0.001 ||
+                         fabs(alt - s->service_alt) > 1.0;
+    if (changed) {
+        s->service_lat = lat;
+        s->service_lon = lon;
+        s->service_alt = alt;
+        s->service_nmea = nmea;
+        s->service_location_valid = true;
+        app_media_set_weather_location(lat, lon, alt);
+    }
+#else
+    (void)s;
+#endif
+}
+
 /* ------------------------------------------------------- Refresh helpers */
 
 static void local_time_parts(struct app_ham *s, time_t now, struct tm *out)
@@ -878,44 +949,6 @@ static const char *wind_direction(float degree)
     int index = (int)((degree + 22.5f) / 45.0f) % 8;
     if (index < 0) index += 8;
     return dirs[index];
-}
-
-static bool maidenhead_to_latlon(const char *grid, double *out_lat, double *out_lon)
-{
-    if (!grid || !out_lat || !out_lon) return false;
-    char value[16];
-    size_t length = 0;
-    for (const char *p = grid; *p && length + 1 < sizeof(value); ++p) {
-        if (*p == ' ' || *p == '\t') continue;
-        value[length++] = (char)toupper((unsigned char)*p);
-    }
-    value[length] = '\0';
-    if (length < 2 || length > 8 || (length & 1U) != 0) return false;
-    if (value[0] < 'A' || value[0] > 'R' || value[1] < 'A' || value[1] > 'R') return false;
-    double lon = (value[0] - 'A') * 20.0 - 180.0;
-    double lat = (value[1] - 'A') * 10.0 - 90.0;
-    if (length >= 4) {
-        if (!isdigit((unsigned char)value[2]) || !isdigit((unsigned char)value[3])) return false;
-        lon += (value[2] - '0') * 2.0;
-        lat += (value[3] - '0') * 1.0;
-    }
-    if (length >= 6) {
-        if (value[4] < 'A' || value[4] > 'X' || value[5] < 'A' || value[5] > 'X') return false;
-        lon += (value[4] - 'A') * (2.0 / 24.0);
-        lat += (value[5] - 'A') * (1.0 / 24.0);
-    }
-    if (length >= 8) {
-        if (!isdigit((unsigned char)value[6]) || !isdigit((unsigned char)value[7])) return false;
-        lon += (value[6] - '0') * (2.0 / 240.0);
-        lat += (value[7] - '0') * (1.0 / 240.0);
-    }
-    if (length == 2) { lon += 10.0; lat += 5.0; }
-    else if (length == 4) { lon += 1.0; lat += 0.5; }
-    else if (length == 6) { lon += 1.0 / 24.0; lat += 0.5 / 24.0; }
-    else if (length == 8) { lon += 1.0 / 240.0; lat += 0.5 / 240.0; }
-    *out_lat = lat;
-    *out_lon = lon;
-    return true;
 }
 
 static double geo_distance_km(double lat1, double lon1, double lat2, double lon2)
@@ -955,7 +988,7 @@ static bool fmo_grid_relative(double local_lat, double local_lon, const char *gr
                               double *distance_km, double *bearing_deg)
 {
     double remote_lat, remote_lon;
-    if (!maidenhead_to_latlon(grid, &remote_lat, &remote_lon)) return false;
+    if (!ham_grid_to_latlon(grid, &remote_lat, &remote_lon)) return false;
     if (distance_km) *distance_km = geo_distance_km(local_lat, local_lon, remote_lat, remote_lon);
     if (bearing_deg) *bearing_deg = geo_bearing_deg(local_lat, local_lon, remote_lat, remote_lon);
     return true;
@@ -978,8 +1011,7 @@ static void refresh_home(struct app_ham *s)
              local.tm_mon + 1, local.tm_mday, weekdays[local.tm_wday % 7]);
     set_text_cached(s, gsp_ham_toolbox_home_date_set_text, buffer);
     if (network.connected) {
-        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text,
-                        network.ip[0] ? network.ip : "Wi-Fi 在线");
+        set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, "Wi-Fi 在线");
         set_color_cached(s, gsp_ham_toolbox_home_wifi_set_color_rgb888, COLOR_TEAL);
     } else if (network.ap_active && network.ap_ssid[0]) {
         set_text_cached(s, gsp_ham_toolbox_home_wifi_set_text, network.ap_ssid);
@@ -1019,6 +1051,56 @@ static void refresh_home(struct app_ham *s)
         set_text_cached(s, gsp_ham_toolbox_home_weather_set_text, "等待天气");
         set_text_cached(s, gsp_ham_toolbox_home_detail_set_text, "联网后自动获取 Open-Meteo");
         set_text_cached(s, gsp_ham_toolbox_home_wind_set_text, "风与气压：--");
+    }
+}
+
+static void refresh_weather_detail(struct app_ham *s)
+{
+    app_media_weather_t weather;
+    svc_weather_get(s, &weather);
+    double lat, lon, alt;
+    bool nmea;
+    int satellites;
+    effective_location(s, &lat, &lon, &alt, &nmea, &satellites);
+    char buffer[160];
+
+    set_text_cached(s, gsp_ham_toolbox_weather_detail_city_set_text,
+                    ham_city_name(lat, lon));
+    if (weather.valid) {
+        snprintf(buffer, sizeof(buffer), "%.0f°", weather.temperature_c);
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_temp_set_text, buffer);
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_condition_set_text,
+                        weather.condition);
+        snprintf(buffer, sizeof(buffer), "体感 %.0f°", weather.apparent_c);
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_feels_set_text, buffer);
+        snprintf(buffer, sizeof(buffer), "湿度 %.0f%%", weather.humidity);
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_humidity_set_text, buffer);
+        snprintf(buffer, sizeof(buffer), "%s风 %.0f km/h",
+                 wind_direction(weather.wind_dir_deg), weather.wind_kmh);
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_wind_set_text, buffer);
+        snprintf(buffer, sizeof(buffer), "气压 %.0f hPa", weather.pressure_hpa);
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_pressure_set_text, buffer);
+        if (weather.updated_unix > 0) {
+            format_local_time(s, weather.updated_unix, false,
+                              buffer, sizeof(buffer));
+            char updated[40];
+            snprintf(updated, sizeof(updated), "更新 %s", buffer);
+            set_text_cached(s, gsp_ham_toolbox_weather_detail_updated_set_text, updated);
+        } else {
+            set_text_cached(s, gsp_ham_toolbox_weather_detail_updated_set_text,
+                            "更新 --:--");
+        }
+    } else {
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_temp_set_text, "--°");
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_condition_set_text,
+                        "等待天气");
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_feels_set_text, "体感 --");
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_humidity_set_text, "湿度 --");
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_wind_set_text, "风 -- km/h");
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_pressure_set_text,
+                        "气压 -- hPa");
+        set_text_cached(s, gsp_ham_toolbox_weather_detail_updated_set_text,
+                        "更新 --:--");
     }
 }
 
@@ -2068,96 +2150,349 @@ static void refresh_sstv(struct app_ham *s)
     remember_error(s, gsp_ham_toolbox_sstv_canvas_canvas_invalidate(s->ui));
 }
 
-static void fmo_current_grid(const app_media_fmo_t *fmo, char *out, size_t capacity)
+static void fmo_set_visible(struct app_ham *s, gsp_component_key_t key, bool visible)
 {
-    if (!out || capacity == 0) return;
-    out[0] = '\0';
-    if (!fmo) return;
-    if (fmo->view.grid[0]) {
-        snprintf(out, capacity, "%s", fmo->view.grid);
+    remember_error(s, esp_gsp_component_set_visible(s->ui, key, visible));
+}
+
+static unsigned fmo_text_width_est(const char *text, unsigned font_size)
+{
+    if (!text) return 0;
+    const unsigned char *p = (const unsigned char *)text;
+    unsigned width = 0;
+    while (*p) {
+        unsigned step = 1;
+        unsigned factor = 55;
+        if (*p >= 0xF0u) {
+            step = 4;
+            factor = 100;
+        } else if (*p >= 0xE0u) {
+            step = 3;
+            factor = 100;
+        } else if (*p >= 0xC0u) {
+            step = 2;
+            factor = 60;
+        } else if (*p == ' ') {
+            factor = 32;
+        } else if (*p >= '0' && *p <= '9') {
+            factor = 58;
+        } else if (*p >= 'A' && *p <= 'Z') {
+            factor = 64;
+        } else if (*p >= 'a' && *p <= 'z') {
+            factor = 56;
+        }
+        width += font_size * factor / 100U;
+        p += step;
+    }
+    return width;
+}
+
+static void fmo_update_qth(struct app_ham *s, const char *address)
+{
+    const char *value = (address && address[0]) ? address : "-";
+    if (strcmp(s->fmo_qth_text, value) != 0) {
+        copy_text(s->fmo_qth_text, sizeof(s->fmo_qth_text), value);
+        const unsigned width = fmo_text_width_est(value, 28);
+        s->fmo_qth_scroll_limit = width > FMO_QTH_VIEW_WIDTH
+                                      ? width - FMO_QTH_VIEW_WIDTH + 20U : 0U;
+        s->fmo_qth_scroll_x = 0;
+        s->fmo_qth_scroll_pause = 12;
+        remember_error(s, esp_gsp_component_set_position(
+            s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QTH, FMO_QTH_PADDING_X, 0));
+    }
+    set_text_cached(s, gsp_ham_toolbox_fmo_qth_set_text, value);
+}
+
+static int32_t fmo_popup_address_center_for(const char *value)
+{
+    const unsigned width = fmo_text_width_est(value, FMO_POPUP_ADDRESS_FONT_SIZE);
+    return width < FMO_POPUP_ADDRESS_VIEW_WIDTH
+               ? (int32_t)((FMO_POPUP_ADDRESS_VIEW_WIDTH - width) / 2U)
+               : 0;
+}
+
+static void fmo_reset_popup_address_scroll(struct app_ham *s)
+{
+    const char *value = s->fmo_popup_address_text[0]
+                            ? s->fmo_popup_address_text : "-";
+    s->fmo_popup_address_center_x = fmo_popup_address_center_for(value);
+    s->fmo_popup_address_x = s->fmo_popup_address_center_x;
+    s->fmo_popup_address_scroll_pause = 12;
+    remember_error(s, esp_gsp_component_set_position(
+        s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_ADDRESS,
+        s->fmo_popup_address_x, 0));
+}
+
+static void fmo_update_popup_address(struct app_ham *s, const char *address)
+{
+    const char *value = (address && address[0]) ? address : "-";
+    if (strcmp(s->fmo_popup_address_text, value) != 0) {
+        copy_text(s->fmo_popup_address_text,
+                  sizeof(s->fmo_popup_address_text), value);
+        const unsigned width =
+            fmo_text_width_est(value, FMO_POPUP_ADDRESS_FONT_SIZE);
+        s->fmo_popup_address_scroll_limit =
+            width > FMO_POPUP_ADDRESS_VIEW_WIDTH
+                ? width - FMO_POPUP_ADDRESS_VIEW_WIDTH + 20U : 0U;
+        fmo_reset_popup_address_scroll(s);
+    }
+    set_text_cached(s, gsp_ham_toolbox_fmo_popup_address_set_text, value);
+}
+
+static void fmo_render_tile_count(struct app_ham *s, const char *callsign,
+                                  uint32_t count, bool known)
+{
+    if (!callsign || !callsign[0]) {
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO_STAR, false);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO_NEW, false);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO, true);
+        set_text_cached(s, gsp_ham_toolbox_fmo_qso_set_text, "-");
         return;
     }
-    if (fmo->view.current_callsign[0]) {
-        const unsigned count = fmo->view.qso_log_count < HAM_FMO_MAX_QSO_LOGS
-                                   ? fmo->view.qso_log_count : HAM_FMO_MAX_QSO_LOGS;
-        for (unsigned i = 0; i < count; ++i) {
-            if (strcmp(fmo->view.qso_logs[i].callsign, fmo->view.current_callsign) == 0 &&
-                    fmo->view.qso_logs[i].grid[0]) {
-                snprintf(out, capacity, "%s", fmo->view.qso_logs[i].grid);
-                return;
-            }
-        }
+    if (known && count > 0) {
+        char buffer[16];
+        snprintf(buffer, sizeof(buffer), "%u", (unsigned)count);
+        set_text_cached(s, gsp_ham_toolbox_fmo_qso_set_text, buffer);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO, true);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO_STAR, true);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO_NEW, false);
+        return;
     }
-    if (fmo->view.last_grid[0]) snprintf(out, capacity, "%s", fmo->view.last_grid);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO, false);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO_STAR, false);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO_NEW, true);
+    set_text_cached(s, gsp_ham_toolbox_fmo_qso_new_set_text,
+                    known ? "NEW" : "...");
+}
+
+static void fmo_render_popup_count(struct app_ham *s, const char *callsign,
+                                   uint32_t count, bool known)
+{
+    if (!callsign || !callsign[0]) {
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STAR, false);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_COUNT, false);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STATUS, false);
+        return;
+    }
+    if (known && count > 0) {
+        char buffer[16];
+        snprintf(buffer, sizeof(buffer), "%u", (unsigned)count);
+        set_text_cached(s, gsp_ham_toolbox_fmo_popup_count_set_text, buffer);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STAR, true);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_COUNT, true);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STATUS, false);
+        return;
+    }
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STAR, false);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_COUNT, false);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STATUS, true);
+    set_text_cached(s, gsp_ham_toolbox_fmo_popup_status_set_text,
+                    known ? "NEW" : "...");
+}
+
+static void fmo_popup_hide(struct app_ham *s)
+{
+    s->fmo_popup_visible = false;
+    s->fmo_popup_call_text[0] = '\0';
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_BACKDROP, false);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP, false);
+}
+
+static void fmo_server_popup_hide(struct app_ham *s)
+{
+    s->fmo_server_popup_open = false;
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_SERVER_BACKDROP, false);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_PICK_PANEL, false);
+}
+
+static void fmo_leave_page(struct app_ham *s, unsigned target)
+{
+    if (s->page == PG_FMO && target != PG_FMO) {
+        fmo_popup_hide(s);
+        fmo_server_popup_hide(s);
+    }
+}
+
+static void fmo_scroll_tick(esp_gsp_handle_t ui, void *ctx)
+{
+    (void)ui;
+    struct app_ham *s = ctx;
+    if (!s || s->page != PG_FMO || s->transitioning) return;
+    if (s->fmo_qth_scroll_limit == 0) {
+        if (s->fmo_qth_scroll_x) {
+            s->fmo_qth_scroll_x = 0;
+            remember_error(s, esp_gsp_component_set_position(
+                s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QTH, FMO_QTH_PADDING_X, 0));
+        }
+    } else if (s->fmo_qth_scroll_pause) {
+        s->fmo_qth_scroll_pause--;
+    } else {
+        s->fmo_qth_scroll_x += 2;
+        if (s->fmo_qth_scroll_x >= s->fmo_qth_scroll_limit) {
+            s->fmo_qth_scroll_x = 0;
+            s->fmo_qth_scroll_pause = 15;
+        }
+        remember_error(s, esp_gsp_component_set_position(
+            s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QTH,
+            FMO_QTH_PADDING_X - (int32_t)s->fmo_qth_scroll_x, 0));
+    }
+
+    if (!s->fmo_popup_visible || s->fmo_popup_address_scroll_limit == 0) return;
+    if (s->fmo_popup_address_scroll_pause) {
+        s->fmo_popup_address_scroll_pause--;
+        return;
+    }
+    s->fmo_popup_address_x -= 2;
+    if (s->fmo_popup_address_x <=
+            -(int32_t)s->fmo_popup_address_scroll_limit) {
+        s->fmo_popup_address_x = s->fmo_popup_address_center_x;
+        s->fmo_popup_address_scroll_pause = 15;
+    }
+    remember_error(s, esp_gsp_component_set_position(
+        s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_ADDRESS,
+        s->fmo_popup_address_x, 0));
+}
+
+static void refresh_fmo_server_picker(struct app_ham *s, const app_media_fmo_t *fmo)
+{
+    static const ham_text_fn_t pick_fns[5] = {
+        gsp_ham_toolbox_fmo_pick0_set_text, gsp_ham_toolbox_fmo_pick1_set_text,
+        gsp_ham_toolbox_fmo_pick2_set_text, gsp_ham_toolbox_fmo_pick3_set_text,
+        gsp_ham_toolbox_fmo_pick4_set_text,
+    };
+    char buffer[160];
+    const unsigned pages = (fmo->view.station_count + 4U) / 5U;
+    const unsigned page_count = pages ? pages : 1U;
+    if (s->fmo_server_page >= page_count) s->fmo_server_page = page_count - 1U;
+    const unsigned base = s->fmo_server_page * 5U;
+    for (int i = 0; i < 5; ++i) {
+        const unsigned index = base + (unsigned)i;
+        buffer[0] = '\0';
+        if (index < fmo->view.station_count) {
+            const ham_fmo_station_t *station = &fmo->view.stations[index];
+            snprintf(buffer, sizeof(buffer), "%s%s %s",
+                     station->uid == fmo->view.station_uid ? "●" : " ",
+                     station->favorite ? "★" : " ", station->name);
+        } else if (i == 0) {
+            copy_text(buffer, sizeof(buffer),
+                      fmo->station_connected ? "正在读取服务器列表…" : "等待 FMO 连接…");
+        }
+        set_text_cached(s, pick_fns[i], buffer);
+    }
+    snprintf(buffer, sizeof(buffer), "%u / %u", s->fmo_server_page + 1U, page_count);
+    set_text_cached(s, gsp_ham_toolbox_fmo_pick_page_set_text, buffer);
 }
 
 static void refresh_fmo(struct app_ham *s)
 {
     app_media_fmo_t fmo;
+    app_media_address_t address;
     svc_fmo_get(s, &fmo);
+#ifdef ESP_PLATFORM
+    if (fmo.view.speaking && fmo.view.current_callsign[0]) {
+        app_media_fmo_request_address(fmo.view.grid);
+        svc_fmo_get(s, &fmo);
+    }
+#endif
+    svc_address_get(s, &address);
     char buffer[190];
     const bool both = fmo.event_connected && fmo.station_connected;
-    const bool any = fmo.event_connected || fmo.station_connected;
-    set_text_cached(s, gsp_ham_toolbox_fmo_conn_set_text,
-                    both ? "● 在线" : (any ? "● 部分连接" : (fmo.configured ? "○ 重连中" : "○ 未配置")));
-    set_color_cached(s, gsp_ham_toolbox_fmo_conn_set_color_rgb888,
-                     both ? COLOR_TEAL : (any ? COLOR_AMBER : (fmo.configured ? COLOR_RED : COLOR_MUTED)));
-    snprintf(buffer, sizeof(buffer), "上一个 %s",
-             fmo.view.last_callsign[0] ? fmo.view.last_callsign : "—");
-    set_text_cached(s, gsp_ham_toolbox_fmo_last_set_text, buffer);
-    const bool has_call = fmo.view.current_callsign[0] != '\0';
-    set_text_cached(s, gsp_ham_toolbox_fmo_current_set_text,
-                    has_call ? fmo.view.current_callsign : "等待呼入");
-    bool recent = false;
-#ifdef ESP_PLATFORM
-    if (has_call && fmo.callsign_seen_ms > 0) {
-        recent = esp_timer_get_time() / 1000 - fmo.callsign_seen_ms < 10000;
+    const bool active = fmo.view.speaking && fmo.view.current_callsign[0];
+    const bool call_changed =
+        strcmp(s->fmo_popup_call_text, fmo.view.current_callsign) != 0;
+    if (active && (call_changed || !s->fmo_popup_visible)) {
+        s->fmo_popup_visible = true;
+        copy_text(s->fmo_popup_call_text, sizeof(s->fmo_popup_call_text),
+                  fmo.view.current_callsign);
+        fmo_reset_popup_address_scroll(s);
+    } else if (!active && s->fmo_popup_visible) {
+        fmo_popup_hide(s);
     }
-#else
-    recent = has_call && fmo.view.speaking;
-#endif
-    set_color_cached(s, gsp_ham_toolbox_fmo_current_set_color_rgb888,
-                     recent ? COLOR_TEAL : 0x7D929Du);
-    set_text_cached(s, gsp_ham_toolbox_fmo_speaking_set_text,
-                    fmo.view.speaking ? "● 发话中" : "空闲");
-    set_color_cached(s, gsp_ham_toolbox_fmo_speaking_set_color_rgb888,
-                     fmo.view.speaking ? COLOR_AMBER : COLOR_MUTED);
+    if (s->fmo_popup_visible && s->fmo_server_popup_open) fmo_server_popup_hide(s);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_BACKDROP, s->fmo_popup_visible);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP, s->fmo_popup_visible);
+    const bool show_server_picker = s->fmo_server_popup_open && !s->fmo_popup_visible;
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_SERVER_BACKDROP, show_server_picker);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_PICK_PANEL, show_server_picker);
+    if (show_server_picker) refresh_fmo_server_picker(s, &fmo);
+
+    const char *hero_call = fmo.view.last_callsign[0]
+                                ? fmo.view.last_callsign
+                                : (fmo.view.current_callsign[0]
+                                       ? fmo.view.current_callsign : "-");
+    const ham_fmo_source_t hero_source = fmo.view.last_callsign[0]
+                                             ? fmo.view.last_source
+                                             : fmo.view.current_source;
+    const bool hero_ai = hero_source == HAM_FMO_SOURCE_AI_PASSPORT;
+    const bool hero_fmo = hero_source == HAM_FMO_SOURCE_FMO;
+    const bool hero_software = hero_source == HAM_FMO_SOURCE_SOFTWARE;
+    set_text_cached(s, gsp_ham_toolbox_fmo_last_set_text, hero_call);
+    set_color_cached(s, gsp_ham_toolbox_fmo_last_set_color_rgb888,
+                     hero_fmo ? COLOR_AMBER :
+                     (hero_ai ? COLOR_BLUE : COLOR_TEXT));
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_MAIN_AI_BADGE, hero_ai);
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_MAIN_SOURCE_TEXT,
+                    hero_fmo || hero_software);
+    if (hero_fmo || hero_software) {
+        set_text_cached(s, gsp_ham_toolbox_fmo_main_source_text_set_text,
+                        hero_fmo ? "FMO" : "软件");
+    }
+    fmo_update_qth(s, address.valid ? address.text : "-");
+
+    fmo_render_tile_count(s, fmo.view.last_callsign, fmo.view.last_qso_count,
+                          fmo.view.last_qso_count_known);
+
     double local_lat = s->settings.lat, local_lon = s->settings.lon, local_alt;
     bool nmea;
     int satellites;
     effective_location(s, &local_lat, &local_lon, &local_alt, &nmea, &satellites);
-    char grid[12];
-    fmo_current_grid(&fmo, grid, sizeof(grid));
-    double remote_lat, remote_lon;
-    if (maidenhead_to_latlon(grid, &remote_lat, &remote_lon)) {
-        snprintf(buffer, sizeof(buffer), "QTH %s · %.2f%c %.2f%c", grid,
-                 fabs(remote_lat), remote_lat >= 0 ? 'N' : 'S',
-                 fabs(remote_lon), remote_lon >= 0 ? 'E' : 'W');
-    } else {
-        copy_text(buffer, sizeof(buffer), "QTH —");
-    }
-    set_text_cached(s, gsp_ham_toolbox_fmo_qth_set_text, buffer);
-    if (fmo.view.qso_count_known) {
-        snprintf(buffer, sizeof(buffer), "%u", (unsigned)fmo.view.qso_count);
-    } else if (any) {
-        copy_text(buffer, sizeof(buffer), "扫描中");
-    } else {
-        copy_text(buffer, sizeof(buffer), "—");
-    }
-    set_text_cached(s, gsp_ham_toolbox_fmo_qso_set_text, buffer);
     double distance = 0.0, bearing = 0.0;
-    if (fmo_grid_relative(local_lat, local_lon, grid, &distance, &bearing)) {
-        if (distance >= 10000.0) snprintf(buffer, sizeof(buffer), "%.0f km", distance);
-        else snprintf(buffer, sizeof(buffer), "%.0f km", distance);
+    if (fmo.view.last_callsign[0] &&
+            fmo_grid_relative(local_lat, local_lon, fmo.view.last_grid, &distance, &bearing)) {
+        snprintf(buffer, sizeof(buffer), "%.0f km", distance);
         set_text_cached(s, gsp_ham_toolbox_fmo_dist_set_text, buffer);
         snprintf(buffer, sizeof(buffer), "%.0f° %s", bearing, bearing_name(bearing));
         set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, buffer);
     } else {
-        set_text_cached(s, gsp_ham_toolbox_fmo_dist_set_text, "—");
-        set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, "—");
+        set_text_cached(s, gsp_ham_toolbox_fmo_dist_set_text, "-");
+        set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, "-");
     }
     set_text_cached(s, gsp_ham_toolbox_fmo_station_set_text,
-                    fmo.view.station[0] ? fmo.view.station : (fmo.host[0] ? fmo.host : "—"));
+                    fmo.view.station[0] ? fmo.view.station : (fmo.host[0] ? fmo.host : "-"));
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_STATION_DOT, both);
+
+    if (s->fmo_popup_visible) {
+        const char *call = fmo.view.current_callsign;
+        set_text_cached(s, gsp_ham_toolbox_fmo_popup_call_set_text,
+                        call[0] ? call : "-");
+        const ham_fmo_source_t source = fmo.view.current_source;
+        const bool ai_passport = source == HAM_FMO_SOURCE_AI_PASSPORT;
+        const bool fmo_device = source == HAM_FMO_SOURCE_FMO;
+        const bool software = source == HAM_FMO_SOURCE_SOFTWARE;
+        set_color_cached(s, gsp_ham_toolbox_fmo_popup_call_set_color_rgb888,
+                         fmo_device ? COLOR_AMBER :
+                         (ai_passport ? COLOR_BLUE : COLOR_TEXT));
+        const char *popup_address = fmo.remote_address.valid
+                                        ? fmo.remote_address.text
+                                        : (fmo.view.grid[0] ? fmo.view.grid : "-");
+        fmo_update_popup_address(s, popup_address);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_AI_BADGE, ai_passport);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_SOURCE_TEXT,
+                        fmo_device || software);
+        if (fmo_device || software) {
+            set_text_cached(s, gsp_ham_toolbox_fmo_popup_source_text_set_text,
+                            fmo_device ? "FMO" : "软件");
+        }
+        fmo_render_popup_count(s, fmo.view.current_callsign, fmo.view.current_qso_count,
+                               fmo.view.current_qso_count_known);
+        const char *device = fmo.view.device;
+        const char *antenna = fmo.view.antenna;
+        if (!device[0] && !antenna[0]) {
+            device = "-";
+        }
+        set_text_cached(s, gsp_ham_toolbox_fmo_popup_device_set_text, device);
+        set_text_cached(s, gsp_ham_toolbox_fmo_popup_antenna_set_text, antenna);
+    }
 }
 
 static void refresh_fmo_servers(struct app_ham *s)
@@ -2533,6 +2868,7 @@ static void refresh_page(struct app_ham *s, unsigned page)
     case PG_FMO: refresh_fmo(s); break;
     case PG_FMO_SERVERS: refresh_fmo_servers(s); break;
     case PG_FMO_LOGS: refresh_fmo_logs(s); break;
+    case PG_WEATHER_DETAIL: refresh_weather_detail(s); break;
     case PG_KEYBOARD: refresh_keyboard(s); break;
     case PG_CW_KEYBOARD: refresh_cw_keyboard(s); break;
     default: break;
@@ -2589,6 +2925,7 @@ static void show_page(struct app_ham *s, unsigned page)
         refresh_page(s, s->page);
         return;
     }
+    fmo_leave_page(s, page);
     remember_error(s, s_page_vis[s->page](s->ui, false));
     remember_error(s, s_page_vis[page](s->ui, true));
     s->page = page;
@@ -2618,6 +2955,7 @@ static void start_gesture_transition(struct app_ham *s, int direction)
     else if (direction == 2) dy = 480;
     else return;
     const unsigned from = s->page;
+    fmo_leave_page(s, target_page);
     remember_error(s, s_page_vis[target_page](s->ui, true));
     remember_error(s, esp_gsp_component_set_position(s->ui, s_page_keys[from], 0, 0));
     remember_error(s, esp_gsp_component_set_position(s->ui, s_page_keys[target_page], -dx, -dy));
@@ -2637,6 +2975,7 @@ static void start_direct_transition(struct app_ham *s, unsigned target_page, int
 {
     if (s->transitioning || target_page >= PG_COUNT || target_page == s->page) return;
     const unsigned from = s->page;
+    fmo_leave_page(s, target_page);
     remember_error(s, s_page_vis[target_page](s->ui, true));
     remember_error(s, esp_gsp_component_set_position(s->ui, s_page_keys[from], 0, 0));
     remember_error(s, esp_gsp_component_set_position(s->ui, s_page_keys[target_page], -dx, 0));
@@ -2703,6 +3042,27 @@ static void on_pointer(esp_gsp_handle_t ui, int32_t x, int32_t y, bool pressed, 
     s->touch_swipe_handled = true;
 }
 
+#ifdef ESP_PLATFORM
+static void orientation_tick(esp_gsp_handle_t ui, void *ctx)
+{
+    (void)ui;
+    struct app_ham *s = ctx;
+    if (!s || s->transitioning) return;
+    (void)app_media_brightness_apply();
+    int rotation = 0;
+    if (!app_media_orientation_get(&rotation)) return;
+    if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) return;
+    if (rotation == s->display_rotation) return;
+    if (app_display_set_rotation(rotation) != ESP_OK) return;
+    s->display_rotation = rotation;
+    if (s->page < PG_COUNT) {
+        (void)s_page_vis[s->page](s->ui, false);
+        (void)s_page_vis[s->page](s->ui, true);
+    }
+    ESP_LOGI(TAG, "UI rotation applied: %d deg", rotation);
+}
+#endif
+
 static void tick(esp_gsp_handle_t ui, void *ctx)
 {
     (void)ui;
@@ -2762,6 +3122,13 @@ static void tick(esp_gsp_handle_t ui, void *ctx)
         s->pending_brightness_steps = 0;
         app_media_brightness_step(steps * 5);
     }
+    if (s->pending_sat_page_delta) {
+        const int delta = s->pending_sat_page_delta;
+        s->pending_sat_page_delta = 0;
+        if (s->page == PG_SAT && delta < 0) show_page(s, PG_SAT_LIST);
+        else if (s->page == PG_SAT_LIST && delta > 0) show_page(s, PG_SAT);
+    }
+#endif
     if (s->pending_fmo_page_delta) {
         const int delta = s->pending_fmo_page_delta;
         s->pending_fmo_page_delta = 0;
@@ -2775,18 +3142,13 @@ static void tick(esp_gsp_handle_t ui, void *ctx)
             if (next != current) show_page(s, fmo_pages[next]);
         }
     }
-    if (s->pending_sat_page_delta) {
-        const int delta = s->pending_sat_page_delta;
-        s->pending_sat_page_delta = 0;
-        if (s->page == PG_SAT && delta < 0) show_page(s, PG_SAT_LIST);
-        else if (s->page == PG_SAT_LIST && delta > 0) show_page(s, PG_SAT);
-    }
-#endif
     if (s->pending_nav_swipe) {
         const int swipe = s->pending_nav_swipe;
         s->pending_nav_swipe = 0;
         if (swipe > 0) {
             if (s->page == PG_HOME) start_direct_transition(s, PG_MENU, -480);
+            else if (s->page == PG_WEATHER_DETAIL)
+                start_direct_transition(s, PG_HOME, -480);
         } else if (s->page == PG_MENU) {
             start_direct_transition(s, PG_HOME, 480);
         } else if (s->page != PG_HOME) {
@@ -2798,6 +3160,7 @@ static void tick(esp_gsp_handle_t ui, void *ctx)
         s->pending_gesture = 0;
         start_gesture_transition(s, direction);
     }
+    sync_service_location(s);
     refresh_page(s, s->page);
 }
 
@@ -2879,9 +3242,12 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         show_page(s, PG_SSTV);
     } else if (gsp_ham_toolbox_event_is_open_fmo(event)) {
         show_page(s, PG_FMO);
+    } else if (gsp_ham_toolbox_event_is_weather_open(event)) {
+        show_page(s, PG_WEATHER_DETAIL);
     } else if (gsp_ham_toolbox_event_is_back(event)) {
         unsigned target = PG_MENU;
         if (s->page == PG_KEYBOARD || s->page == PG_CW_KEYBOARD) target = s->keyboard_origin;
+        else if (s->page == PG_WEATHER_DETAIL) target = PG_HOME;
         else if (s->page == PG_EXAM_QUIZ) target = PG_EXAM;
         else if (s->page == PG_SAT_DETAIL) target = PG_SAT_LIST;
         else if (s->page == PG_SAT_LIST) target = PG_SAT;
@@ -3140,10 +3506,11 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
 #endif
     } else if (gsp_ham_toolbox_event_is_sstv_replay(event)) {
         (void)svc_sstv_replay(s);
-    } else if (gsp_ham_toolbox_event_is_fmo_page(event)) {
-        if (arg == 0) show_page(s, PG_FMO_SERVERS);
-        else if (arg == 2) show_page(s, PG_FMO_LOGS);
-        else show_page(s, PG_FMO);
+    } else if (gsp_ham_toolbox_event_is_fmo_server_popup(event)) {
+        s->fmo_server_popup_open = true;
+        refresh_fmo(s);
+    } else if (gsp_ham_toolbox_event_is_fmo_server_popup_close(event)) {
+        fmo_server_popup_hide(s);
     } else if (gsp_ham_toolbox_event_is_fmo_server_page(event)) {
         app_media_fmo_t fmo;
         svc_fmo_get(s, &fmo);
@@ -3154,6 +3521,7 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         } else if (s->fmo_server_page > 0) {
             s->fmo_server_page--;
         }
+        if (s->fmo_server_popup_open) refresh_fmo(s);
     } else if (gsp_ham_toolbox_event_is_fmo_server_select(event)) {
         app_media_fmo_t fmo;
         svc_fmo_get(s, &fmo);
@@ -3168,6 +3536,7 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
             s->sim_fmo.view.station_valid = true;
 #endif
         }
+        fmo_server_popup_hide(s);
     } else if (gsp_ham_toolbox_event_is_fmo_log_page(event)) {
         if (arg) s->fmo_log_page++;
         else if (s->fmo_log_page > 0) s->fmo_log_page--;
@@ -3178,10 +3547,6 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         app_media_fmo_t fmo;
         svc_fmo_get(s, &fmo);
         open_keyboard(s, KB_FMO_HOST, fmo.host);
-    } else if (gsp_ham_toolbox_event_is_fmo_reconnect(event)) {
-        s->fmo_log_page = 0;
-        s->fmo_server_page = 0;
-        svc_fmo_reconnect(s);
     } else if (gsp_ham_toolbox_event_is_fmo_station_refresh(event)) {
         svc_fmo_refresh(s);
     } else if (gsp_ham_toolbox_event_is_kb_char(event)) {
@@ -3286,6 +3651,11 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
 #ifdef ESP_PLATFORM
     s->settings_version = app_media_settings_version();
     app_media_set_weather_location(s->settings.lat, s->settings.lon, s->settings.alt_m);
+    s->service_lat = s->settings.lat;
+    s->service_lon = s->settings.lon;
+    s->service_alt = s->settings.alt_m;
+    s->service_nmea = false;
+    s->service_location_valid = true;
     app_media_radio_set_volume(s->settings.volume);
 #endif
     exam_load(s);
@@ -3307,8 +3677,16 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
         free(s);
         return ESP_GSP_ERR_NO_MEM;
     }
+    s->fmo_scroll_timer = esp_gsp_timer_create(ui, 100, fmo_scroll_tick, s);
+#ifdef ESP_PLATFORM
+    s->orientation_timer = esp_gsp_timer_create(ui, 100, orientation_tick, s);
+#endif
     const esp_gsp_err_t err = esp_gsp_on_event(ui, on_event, s);
     if (err != ESP_GSP_OK) {
+        if (s->fmo_scroll_timer) (void)esp_gsp_timer_delete(ui, s->fmo_scroll_timer);
+#ifdef ESP_PLATFORM
+        if (s->orientation_timer) (void)esp_gsp_timer_delete(ui, s->orientation_timer);
+#endif
         (void)esp_gsp_timer_delete(ui, s->timer);
         free(s);
         return err;
@@ -3346,6 +3724,16 @@ esp_gsp_err_t app_ham_destroy(app_ham_handle_t *handle)
         err = esp_gsp_timer_delete(s->ui, s->timer);
         if (err != ESP_GSP_OK) return err;
     }
+    if (s->fmo_scroll_timer) {
+        err = esp_gsp_timer_delete(s->ui, s->fmo_scroll_timer);
+        if (err != ESP_GSP_OK) return err;
+    }
+#ifdef ESP_PLATFORM
+    if (s->orientation_timer) {
+        err = esp_gsp_timer_delete(s->ui, s->orientation_timer);
+        if (err != ESP_GSP_OK) return err;
+    }
+#endif
 #ifndef ESP_PLATFORM
     free(s_host_catalog_data);
     s_host_catalog_data = NULL;

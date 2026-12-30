@@ -7,12 +7,15 @@
       "frames": 8
     },
     {
-      "action": "tap",
-      "name": "home_nav_menu"
+      "action": "drag",
+      "x1": 420,
+      "y1": 240,
+      "x2": 60,
+      "y2": 240
     },
     {
       "action": "wait",
-      "frames": 4
+      "frames": 30
     },
     {
       "action": "expect_visible",
@@ -56,12 +59,15 @@
       "file": "15_sstv_tx_done.png"
     },
     {
-      "action": "tap",
-      "name": "pg_sstv_back"
+      "action": "drag",
+      "x1": 60,
+      "y1": 240,
+      "x2": 420,
+      "y2": 240
     },
     {
       "action": "wait",
-      "frames": 3
+      "frames": 30
     },
     {
       "action": "tap",
@@ -69,7 +75,18 @@
     },
     {
       "action": "wait",
-      "frames": 3
+      "frames": 8
+    },
+    {
+      "action": "drag",
+      "x1": 240,
+      "y1": 180,
+      "x2": 240,
+      "y2": 360
+    },
+    {
+      "action": "wait",
+      "frames": 40
     },
     {
       "action": "tap",

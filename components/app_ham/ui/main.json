@@ -244,7 +244,8 @@
    "overflow": "ellipsis",
    "dynamic": [
     "text"
-   ]
+   ],
+   "font_charset": " "
   },
   {
    "type": "label",
@@ -6248,47 +6249,218 @@
   {
    "type": "label",
    "parent_name": "pg_fmo",
-   "name": "pg_fmo_title",
+   "name": "fmo_current_caption",
    "x": 20,
-   "y": 8,
-   "w": 280,
-   "h": 44,
-   "text": "FMO 通联",
-   "font_size": 28,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_fmo",
-   "name": "fmo_conn",
-   "x": 310,
-   "y": 20,
-   "w": 154,
-   "h": 30,
-   "text": "○ 离线",
-   "font_size": 18,
+   "y": 2,
+   "w": 220,
+   "h": 22,
+   "text": "当前呼叫",
+   "font_size": 14,
    "fg_color": "#8EA7B5",
-   "text_align": "right",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text",
-    "color"
-   ]
+   "text_align": "left",
+   "overflow": "clip"
   },
   {
    "type": "label",
    "parent_name": "pg_fmo",
    "name": "fmo_last",
-   "x": 24,
-   "y": 62,
-   "w": 432,
-   "h": 34,
-   "text": "上一个 —",
-   "font_size": 20,
-   "fg_color": "#8EA7B5",
+   "x": 20,
+   "y": 22,
+   "w": 440,
+   "h": 160,
+   "text": " ",
+   "font_size": 88,
+   "fg_color": "#F2F7F8",
    "text_align": "left",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text",
+    "color"
+   ],
+   "font_charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/ "
+  },
+  {
+   "type": "image",
+   "parent_name": "pg_fmo",
+   "name": "fmo_main_ai_badge",
+   "x": 416,
+   "y": 4,
+   "w": 52,
+   "h": 30,
+   "image": "images/ai_passport_badge.png",
+   "codec": "store",
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "pg_fmo",
+   "name": "fmo_main_source_text",
+   "x": 348,
+   "y": 4,
+   "w": 112,
+   "h": 30,
+   "text": " ",
+   "font_size": 18,
+   "fg_color": "#FFB454",
+   "text_align": "center",
+   "overflow": "clip",
+   "bg_color": "#173545",
+   "radius": 8,
+   "hidden": true,
+   "dynamic": [
+    "text",
+    "visible"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_qth_view",
+   "x": 142,
+   "y": 188,
+   "w": 318,
+   "h": 48,
+   "bg_color": "#0E202B",
+   "radius": 24,
+   "border_color": "#294453",
+   "border_width": 1,
+   "clip_children": true
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_qth_view",
+   "name": "fmo_qth",
+   "x": 14,
+   "y": 0,
+   "w": 1280,
+   "h": 48,
+   "text": "—",
+   "font_size": 28,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text",
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_stat_count",
+   "x": 20,
+   "y": 188,
+   "w": 112,
+   "h": 48,
+   "bg_color": "#11232F",
+   "radius": 24
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_stat_dist",
+   "x": 16,
+   "y": 248,
+   "w": 216,
+   "h": 104,
+   "bg_color": "#11232F",
+   "radius": 16
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_stat_bearing",
+   "x": 248,
+   "y": 248,
+   "w": 216,
+   "h": 104,
+   "bg_color": "#11232F",
+   "radius": 16
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_stat_station",
+   "x": 16,
+   "y": 364,
+   "w": 448,
+   "h": 104,
+   "bg_color": "#11232F",
+   "radius": 16
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_count",
+   "name": "fmo_qso",
+   "x": 40,
+   "y": 8,
+   "w": 64,
+   "h": 32,
+   "text": " ",
+   "font_size": 28,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
+   "overflow": "clip",
+   "dynamic": [
+    "text",
+    "visible"
+   ],
+   "font_charset": "0123456789NEW.- …—"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_count",
+   "name": "fmo_qso_star",
+   "x": 8,
+   "y": 8,
+   "w": 30,
+   "h": 32,
+   "text": "★",
+   "font_size": 28,
+   "fg_color": "#FFD43B",
+   "text_align": "right",
+   "overflow": "clip",
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_count",
+   "name": "fmo_qso_new",
+   "x": 0,
+   "y": 8,
+   "w": 112,
+   "h": 32,
+   "text": " ",
+   "font_size": 28,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "hidden": true,
+   "dynamic": [
+    "text",
+    "visible"
+   ],
+   "font_charset": "0123456789NEW.- …—"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_dist",
+   "name": "fmo_dist",
+   "x": 6,
+   "y": 14,
+   "w": 204,
+   "h": 76,
+   "text": "-",
+   "font_size": 30,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
    "overflow": "ellipsis",
    "dynamic": [
     "text"
@@ -6296,14 +6468,117 @@
   },
   {
    "type": "label",
-   "parent_name": "pg_fmo",
-   "name": "fmo_current",
-   "x": 16,
-   "y": 98,
+   "parent_name": "fmo_stat_bearing",
+   "name": "fmo_bearing",
+   "x": 6,
+   "y": 14,
+   "w": 204,
+   "h": 76,
+   "text": "-",
+   "font_size": 30,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "fmo_stat_station",
+   "name": "fmo_station_button",
+   "x": 0,
+   "y": 0,
    "w": 448,
-   "h": 66,
-   "text": "等待呼入",
-   "font_size": 44,
+   "h": 104,
+   "text": "",
+   "font_size": 16,
+   "bg_color": "#11232F",
+   "fg_color": "#11232F",
+   "radius": 18,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_popup"
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_stat_station",
+   "name": "fmo_station",
+   "x": 16,
+   "y": 10,
+   "w": 400,
+   "h": 84,
+   "text": "—",
+   "font_size": 28,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "clip",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "fmo_stat_station",
+   "name": "fmo_station_dot",
+   "x": 418,
+   "y": 16,
+   "w": 12,
+   "h": 12,
+   "bg_color": "#51DF77",
+   "radius": 6,
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_popup_backdrop",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bg_color": "#07131A",
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_popup",
+   "x": 8,
+   "y": 8,
+   "w": 464,
+   "h": 464,
+   "bg_color": "#0D202D",
+   "radius": 26,
+   "border_color": "#36586B",
+   "border_width": 2,
+   "clip_children": true,
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_call",
+   "x": 4,
+   "y": 8,
+   "w": 456,
+   "h": 160,
+   "text": " ",
+   "font_size": 88,
    "fg_color": "#F2F7F8",
    "text_align": "center",
    "overflow": "ellipsis",
@@ -6314,35 +6589,152 @@
    "font_charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/ "
   },
   {
+   "type": "image",
+   "parent_name": "fmo_popup",
+   "name": "fmo_ai_badge",
+   "x": 400,
+   "y": 134,
+   "w": 52,
+   "h": 30,
+   "image": "images/ai_passport_badge.png",
+   "codec": "store",
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
    "type": "label",
-   "parent_name": "pg_fmo",
-   "name": "fmo_speaking",
-   "x": 24,
-   "y": 168,
-   "w": 132,
-   "h": 28,
-   "text": "空闲",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_source_text",
+   "x": 344,
+   "y": 134,
+   "w": 108,
+   "h": 30,
+   "text": " ",
    "font_size": 18,
-   "fg_color": "#8EA7B5",
-   "text_align": "left",
-   "overflow": "ellipsis",
+   "fg_color": "#FFB454",
+   "text_align": "center",
+   "overflow": "clip",
+   "bg_color": "#173545",
+   "radius": 8,
+   "hidden": true,
    "dynamic": [
     "text",
-    "color"
+    "visible"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_sep",
+   "x": 56,
+   "y": 178,
+   "w": 352,
+   "h": 2,
+   "bg_color": "#294453",
+   "radius": 1
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_star",
+   "x": 164,
+   "y": 180,
+   "w": 58,
+   "h": 76,
+   "text": "★",
+   "font_size": 58,
+   "fg_color": "#FFD43B",
+   "text_align": "right",
+   "overflow": "clip",
+   "hidden": true,
+   "dynamic": [
+    "visible"
    ]
   },
   {
    "type": "label",
-   "parent_name": "pg_fmo",
-   "name": "fmo_qth",
-   "x": 24,
-   "y": 196,
-   "w": 432,
-   "h": 32,
-   "text": "QTH —",
-   "font_size": 20,
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_count",
+   "x": 230,
+   "y": 180,
+   "w": 150,
+   "h": 76,
+   "text": " ",
+   "font_size": 58,
    "fg_color": "#F2F7F8",
    "text_align": "left",
+   "overflow": "clip",
+   "hidden": true,
+   "dynamic": [
+    "text",
+    "visible"
+   ],
+   "font_charset": "0123456789NEW.- …—"
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_status",
+   "x": 60,
+   "y": 180,
+   "w": 344,
+   "h": 76,
+   "text": " ",
+   "font_size": 58,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "hidden": true,
+   "dynamic": [
+    "text",
+    "visible"
+   ],
+   "font_charset": "0123456789NEW.- …—"
+  },
+  {
+   "type": "container",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_meta",
+   "x": 20,
+   "y": 268,
+   "w": 424,
+   "h": 172,
+   "bg_color": "#11232F",
+   "radius": 18,
+   "border_color": "#294453",
+   "border_width": 1
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_popup_meta",
+   "name": "fmo_popup_device",
+   "x": 12,
+   "y": 7,
+   "w": 400,
+   "h": 42,
+   "text": "—",
+   "font_size": 28,
+   "fg_color": "#F2F7F8",
+   "text_align": "center",
+   "overflow": "ellipsis",
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "label",
+   "parent_name": "fmo_popup_meta",
+   "name": "fmo_popup_antenna",
+   "x": 12,
+   "y": 49,
+   "w": 400,
+   "h": 42,
+   "text": "",
+   "font_size": 28,
+   "fg_color": "#51D6C4",
+   "text_align": "center",
    "overflow": "ellipsis",
    "dynamic": [
     "text"
@@ -6350,170 +6742,95 @@
   },
   {
    "type": "container",
-   "parent_name": "pg_fmo",
-   "name": "fmo_stat_count",
-   "x": 20,
-   "y": 236,
-   "w": 212,
-   "h": 88,
-   "bg_color": "#11232F",
-   "radius": 16
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_fmo",
-   "name": "fmo_stat_dist",
-   "x": 248,
-   "y": 236,
-   "w": 212,
-   "h": 88,
-   "bg_color": "#11232F",
-   "radius": 16
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_fmo",
-   "name": "fmo_stat_bearing",
-   "x": 20,
-   "y": 332,
-   "w": 212,
-   "h": 88,
-   "bg_color": "#11232F",
-   "radius": 16
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_fmo",
-   "name": "fmo_stat_station",
-   "x": 248,
-   "y": 332,
-   "w": 212,
-   "h": 88,
-   "bg_color": "#11232F",
-   "radius": 16
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_address_view",
+   "x": 32,
+   "y": 368,
+   "w": 400,
+   "h": 56,
+   "bg_color": "#0E202B",
+   "radius": 12,
+   "border_color": "#294453",
+   "border_width": 1,
+   "clip_children": true
   },
   {
    "type": "label",
-   "parent_name": "fmo_stat_count",
-   "name": "fmo_qso_caption",
+   "parent_name": "fmo_popup_address_view",
+   "name": "fmo_popup_address",
    "x": 0,
-   "y": 6,
-   "w": 212,
-   "h": 22,
-   "text": "通联次数",
-   "font_size": 16,
-   "fg_color": "#8EA7B5",
-   "text_align": "center",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stat_count",
-   "name": "fmo_qso",
-   "x": 0,
-   "y": 30,
-   "w": 212,
-   "h": 50,
-   "text": "—",
-   "font_size": 28,
-   "fg_color": "#F2F7F8",
-   "text_align": "center",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ],
-   "font_charset": "0123456789. km扫描中—"
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stat_dist",
-   "name": "fmo_dist_caption",
-   "x": 0,
-   "y": 6,
-   "w": 212,
-   "h": 22,
-   "text": "距离",
-   "font_size": 16,
-   "fg_color": "#8EA7B5",
-   "text_align": "center",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stat_dist",
-   "name": "fmo_dist",
-   "x": 0,
-   "y": 30,
-   "w": 212,
-   "h": 50,
-   "text": "—",
-   "font_size": 28,
-   "fg_color": "#F2F7F8",
-   "text_align": "center",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ],
-   "font_charset": "0123456789. km—"
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stat_bearing",
-   "name": "fmo_bearing_caption",
-   "x": 0,
-   "y": 6,
-   "w": 212,
-   "h": 22,
-   "text": "方位",
-   "font_size": 16,
-   "fg_color": "#8EA7B5",
-   "text_align": "center",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "label",
-   "parent_name": "fmo_stat_bearing",
-   "name": "fmo_bearing",
-   "x": 0,
-   "y": 30,
-   "w": 212,
-   "h": 50,
-   "text": "—",
+   "y": 0,
+   "w": 1280,
+   "h": 56,
+   "text": "-",
    "font_size": 24,
    "fg_color": "#F2F7F8",
-   "text_align": "center",
-   "overflow": "ellipsis",
+   "text_align": "left",
+   "overflow": "clip",
    "dynamic": [
-    "text"
-   ],
-   "font_charset": "0123456789.°北东南西—"
+    "text",
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_server_backdrop",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bg_color": "#07131A",
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "pg_fmo",
+   "name": "fmo_pick_panel",
+   "x": 12,
+   "y": 44,
+   "w": 456,
+   "h": 392,
+   "bg_color": "#0D202D",
+   "radius": 22,
+   "border_color": "#36586B",
+   "border_width": 2,
+   "clip_children": true,
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
   },
   {
    "type": "label",
-   "parent_name": "fmo_stat_station",
-   "name": "fmo_station_caption",
-   "x": 0,
-   "y": 6,
-   "w": 212,
-   "h": 22,
-   "text": "服务器",
-   "font_size": 16,
-   "fg_color": "#8EA7B5",
-   "text_align": "center",
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick_title",
+   "x": 18,
+   "y": 10,
+   "w": 250,
+   "h": 38,
+   "text": "切换服务器",
+   "font_size": 24,
+   "fg_color": "#F2F7F8",
+   "text_align": "left",
    "overflow": "ellipsis"
   },
   {
    "type": "label",
-   "parent_name": "fmo_stat_station",
-   "name": "fmo_station",
-   "x": 4,
-   "y": 30,
-   "w": 204,
-   "h": 50,
-   "text": "—",
-   "font_size": 18,
-   "fg_color": "#F2F7F8",
-   "text_align": "center",
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick_page",
+   "x": 270,
+   "y": 16,
+   "w": 90,
+   "h": 30,
+   "text": "1 / 1",
+   "font_size": 16,
+   "fg_color": "#8EA7B5",
+   "text_align": "right",
    "overflow": "ellipsis",
    "dynamic": [
     "text"
@@ -6521,14 +6838,14 @@
   },
   {
    "type": "button",
-   "parent_name": "pg_fmo",
-   "name": "fmo_nav_servers",
-   "x": 20,
-   "y": 434,
-   "w": 136,
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick_close",
+   "x": 372,
+   "y": 10,
+   "w": 68,
    "h": 38,
-   "text": "↑ 服务器",
-   "font_size": 17,
+   "text": "关闭",
+   "font_size": 16,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -6537,21 +6854,173 @@
     {
      "event": "click",
      "action": "call",
-     "callback": "fmo_page",
+     "callback": "fmo_server_popup_close"
+    }
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick0",
+   "x": 16,
+   "y": 58,
+   "w": 424,
+   "h": 48,
+   "text": "",
+   "font_size": 20,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 0
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick1",
+   "x": 16,
+   "y": 113,
+   "w": 424,
+   "h": 48,
+   "text": "",
+   "font_size": 20,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 1
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick2",
+   "x": 16,
+   "y": 168,
+   "w": 424,
+   "h": 48,
+   "text": "",
+   "font_size": 20,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 2
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick3",
+   "x": 16,
+   "y": 223,
+   "w": 424,
+   "h": 48,
+   "text": "",
+   "font_size": 20,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 3
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick4",
+   "x": 16,
+   "y": 278,
+   "w": 424,
+   "h": 48,
+   "text": "",
+   "font_size": 20,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "left",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_select",
+     "arg": 4
+    }
+   ],
+   "dynamic": [
+    "text"
+   ]
+  },
+  {
+   "type": "button",
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick_prev",
+   "x": 16,
+   "y": 344,
+   "w": 120,
+   "h": 38,
+   "text": "上页",
+   "font_size": 16,
+   "bg_color": "#162E3B",
+   "fg_color": "#F2F7F8",
+   "radius": 13,
+   "text_align": "center",
+   "events": [
+    {
+     "event": "click",
+     "action": "call",
+     "callback": "fmo_server_page",
      "arg": 0
     }
    ]
   },
   {
    "type": "button",
-   "parent_name": "pg_fmo",
-   "name": "fmo_reconnect",
-   "x": 164,
-   "y": 434,
-   "w": 152,
+   "parent_name": "fmo_pick_panel",
+   "name": "fmo_pick_next",
+   "x": 144,
+   "y": 344,
+   "w": 120,
    "h": 38,
-   "text": "重连 / 刷新",
-   "font_size": 17,
+   "text": "下页",
+   "font_size": 16,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
    "radius": 13,
@@ -6560,30 +7029,8 @@
     {
      "event": "click",
      "action": "call",
-     "callback": "fmo_reconnect"
-    }
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_fmo",
-   "name": "fmo_nav_logs",
-   "x": 324,
-   "y": 434,
-   "w": 136,
-   "h": 38,
-   "text": "日志 ↓",
-   "font_size": 17,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "fmo_page",
-     "arg": 2
+     "callback": "fmo_server_page",
+     "arg": 1
     }
    ]
   },

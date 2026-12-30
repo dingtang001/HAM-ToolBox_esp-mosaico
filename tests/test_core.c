@@ -134,16 +134,86 @@ static void test_fmo(void)
     assert(view.speaking);
     assert(strcmp(view.current_callsign, "BH1ABC") == 0);
     assert(strcmp(view.grid, "PN26") == 0);
+    assert(view.callsign_seq == 1);
+    assert(!view.current_qso_count_known);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"BH1ABC\",\"grid\":\"PN26\",\"isSpeaking\":true}}");
+    assert(view.callsign_seq == 1);
     ham_fmo_parse_event(&view,
         "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
         "{\"callsign\":\"BH1ABC\",\"isSpeaking\":false}}");
     assert(!view.speaking);
-    assert(view.last_callsign[0] == '\0');
+    assert(strcmp(view.last_callsign, "BH1ABC") == 0);
+    assert(strcmp(view.last_grid, "PN26") == 0);
     ham_fmo_parse_event(&view,
         "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
         "{\"callsign\":\"BG2HFY\",\"grid\":\"OM89bv\",\"isSpeaking\":true}}");
     assert(strcmp(view.current_callsign, "BG2HFY") == 0);
     assert(strcmp(view.last_callsign, "BH1ABC") == 0);
+    assert(view.callsign_seq == 2);
+    assert(ham_fmo_parse_station(&view,
+        "{\"type\":\"config\",\"subType\":\"getUserPhyDeviceNameResponse\",\"data\":"
+        "{\"deviceName\":\"ANYTONE D890UV\"}}"));
+    assert(ham_fmo_parse_station(&view,
+        "{\"type\":\"config\",\"subType\":\"getUserPhyAntResponse\",\"data\":"
+        "{\"ant\":\"J型天线\"}}"));
+    assert(strcmp(view.host_device, "ANYTONE D890UV") == 0);
+    assert(strcmp(view.host_antenna, "J型天线") == 0);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"BG2KIO\",\"grid\":\"PN25jc\",\"isSpeaking\":true,"
+        "\"isHost\":true,\"crossServer\":false}}");
+    assert(strcmp(view.device, "ANYTONE D890UV") == 0);
+    assert(strcmp(view.antenna, "J型天线") == 0);
+    assert(view.is_host);
+    assert(ham_fmo_count_qso_callsign(
+        "{\"type\":\"qso\",\"subType\":\"getListResponse\",\"data\":{"
+        "\"page\":0,\"pageSize\":20,\"count\":4,\"list\":["
+        "{\"toCallsign\":\"BG2KIO\"},{\"toCallsign\":\"bg2kio\"},"
+        "{\"toCallsign\":\"P-BG2KIO\"},"
+        "{\"toCallsign\":\"BI1FRI\"}]}}", "BG2KIO") == 3);
+    assert(ham_fmo_count_qso_callsign(
+        "{\"type\":\"qso\",\"subType\":\"getListResponse\",\"data\":{"
+        "\"page\":0,\"pageSize\":20,\"count\":3,\"list\":["
+        "{\"toCallsign\":\"P-BI4XLD\"},{\"toCallsign\":\"BI4XLD\"},"
+        "{\"toCallsign\":\"BI1FRI\"}]}}", "BI4XLD") == 2);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"getListResponse\",\"data\":{"
+        "\"page\":0,\"pageSize\":5,\"count\":1,\"list\":["
+        "{\"toCallsign\":\"P-BI4XLD\",\"grid\":\"OM89bv\"}]}}");
+    assert(strcmp(view.qso_logs[0].callsign, "BI4XLD") == 0);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"P-BI4XLD\",\"grid\":\"OM89bv\",\"isSpeaking\":true}}");
+    assert(strcmp(view.current_callsign, "BI4XLD") == 0);
+    assert(view.current_source == HAM_FMO_SOURCE_AI_PASSPORT);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"P-BI4XLD\",\"isSpeaking\":false}}");
+    assert(strcmp(view.last_callsign, "BI4XLD") == 0);
+    assert(view.last_source == HAM_FMO_SOURCE_AI_PASSPORT);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"BA4VAB\",\"grid\":\"PM01eu\",\"isSpeaking\":true}}");
+    assert(view.current_source == HAM_FMO_SOURCE_FMO);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"BG6DFN\",\"grid\":\"OM83GO\",\"isSpeaking\":true}}");
+    assert(view.current_source == HAM_FMO_SOURCE_SOFTWARE);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"BG2KIO\",\"grid\":\"PN25JC\",\"isSpeaking\":true}}");
+    assert(view.current_source == HAM_FMO_SOURCE_SOFTWARE);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"BG2KIO\",\"grid\":\"PN25jc\",\"isSpeaking\":true}}");
+    assert(view.current_source == HAM_FMO_SOURCE_FMO);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"TESTCLIENT\",\"sourceType\":\"software\","
+        "\"grid\":\"PN25jc\",\"isSpeaking\":true}}");
+    assert(view.current_source == HAM_FMO_SOURCE_SOFTWARE);
     assert(ham_fmo_parse_station(&view,
         "{\"type\":\"station\",\"subType\":\"getCurrentResponse\",\"data\":"
         "{\"uid\":441,\"name\":\"Harbin\"}}"));
@@ -177,6 +247,22 @@ static void test_fmo(void)
     assert(view.stations[1].uid == 4 && view.stations[1].favorite);
     assert(view.stations[2].uid == 3 && !view.stations[2].favorite);
     assert(view.stations[3].uid == 5 && !view.stations[3].favorite);
+
+    char address[128];
+    assert(ham_geo_address_parse(
+        "{\"principalSubdivision\":\"北京市\",\"city\":\"北京市\","
+        "\"locality\":\"东城区\",\"localityInfo\":{\"administrative\":["
+        "{\"name\":\"中华人民共和国\",\"adminLevel\":2},"
+        "{\"name\":\"北京市\",\"adminLevel\":4},"
+        "{\"name\":\"北京市\",\"adminLevel\":4},"
+        "{\"name\":\"东城区\",\"adminLevel\":6},"
+        "{\"name\":\"东华门街道\",\"adminLevel\":8}]}}",
+        address, sizeof(address)));
+    assert(strcmp(address, "北京市东城区") == 0);
+    assert(ham_geo_address_parse(
+        "{\"principalSubdivision\":\"广东省\",\"city\":\"深圳市\","
+        "\"locality\":\"福田区\"}", address, sizeof(address)));
+    assert(strcmp(address, "广东省深圳市福田区") == 0);
 }
 
 static uint8_t *read_file(const char *path, size_t *size)
@@ -237,6 +323,31 @@ static void test_shortwave(void)
     assert(ham_city_name(45.8, 126.5) != NULL);
 }
 
+static void test_orientation(void)
+{
+    assert(ham_gravity_display_rotation(0.0f, 1.0f) == 0);
+    assert(ham_gravity_display_rotation(0.0f, -1.0f) == 180);
+    assert(ham_gravity_display_rotation(1.0f, 0.0f) == 90);
+    assert(ham_gravity_display_rotation(-1.0f, 0.0f) == 270);
+    assert(ham_gravity_display_rotation(0.0f, 0.0f) == -1);
+    assert(ham_gravity_display_rotation(0.7f, 0.7f) == -1);
+}
+
+static void test_fmo_remote_grid(void)
+{
+    double lat = 0.0;
+    double lon = 0.0;
+    assert(ham_grid_to_latlon("PN25jc", &lat, &lon));
+    assert(fabs(lat - 45.1041667) < 0.00001);
+    assert(fabs(lon - 124.7916667) < 0.00001);
+    assert(ham_grid_to_latlon(" pn25 jc ", &lat, &lon));
+    assert(fabs(lat - 45.1041667) < 0.00001);
+    assert(fabs(lon - 124.7916667) < 0.00001);
+    assert(!ham_grid_to_latlon("PN2A", &lat, &lon));
+    assert(!ham_grid_to_latlon("P", &lat, &lon));
+    assert(!ham_grid_to_latlon(NULL, &lat, &lon));
+}
+
 int main(void)
 {
     test_morse_and_decoder();
@@ -245,6 +356,8 @@ int main(void)
     test_fmo();
     test_satellite_catalog();
     test_shortwave();
+    test_orientation();
+    test_fmo_remote_grid();
     puts("core tests: PASS");
     return 0;
 }

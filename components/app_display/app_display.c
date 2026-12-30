@@ -82,3 +82,16 @@ esp_err_t app_display_init(esp_gsp_esp_lcd_config_t *out_config)
     *out_config = config;
     return ESP_OK;
 }
+
+esp_err_t app_display_set_rotation(int degrees)
+{
+    bsp_display_rotation_t rotation;
+    switch (degrees) {
+    case 0: rotation = BSP_DISPLAY_ROTATE_0; break;
+    case 90: rotation = BSP_DISPLAY_ROTATE_90; break;
+    case 180: rotation = BSP_DISPLAY_ROTATE_180; break;
+    case 270: rotation = BSP_DISPLAY_ROTATE_270; break;
+    default: return ESP_ERR_INVALID_ARG;
+    }
+    return bsp_display_set_rotation(rotation);
+}

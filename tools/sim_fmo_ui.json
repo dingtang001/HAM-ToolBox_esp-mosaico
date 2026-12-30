@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "timeout_seconds": 90,
+  "steps": [
+    {"action": "wait", "frames": 8},
+    {"action": "drag", "x1": 420, "y1": 240, "x2": 60, "y2": 240},
+    {"action": "wait", "frames": 40},
+    {"action": "tap", "name": "menu_fmo"},
+    {"action": "wait", "frames": 8},
+    {"action": "drag", "x1": 240, "y1": 180, "x2": 240, "y2": 360},
+    {"action": "wait", "frames": 40},
+    {"action": "tap", "name": "fmo_edit_host"},
+    {"action": "wait", "frames": 4},
+    {"action": "tap", "x": 296, "y": 410},
+    {"action": "tap", "x": 128, "y": 177},
+    {"action": "tap", "x": 361, "y": 450},
+    {"action": "wait", "frames": 100},
+    {"action": "screenshot", "file": "fmo_popup.png"},
+    {"action": "wait", "frames": 260},
+    {"action": "screenshot", "file": "fmo_main.png"},
+    {"action": "wait", "frames": 120},
+    {"action": "screenshot", "file": "fmo_main_scroll2.png"},
+    {"action": "tap", "name": "fmo_station_button"},
+    {"action": "wait", "frames": 8},
+    {"action": "screenshot", "file": "fmo_server_popup.png"},
+    {"action": "tap", "name": "fmo_pick_close"},
+    {"action": "wait", "frames": 4}
+  ]
+}
