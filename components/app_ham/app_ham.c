@@ -1150,6 +1150,18 @@ static void cw_candidate_text(const struct app_ham *s, int index, char *out, siz
     }
 }
 
+static void cw_candidate_label(const struct app_ham *s, int index, char *out, size_t capacity)
+{
+    char callsign[16];
+    cw_extract_callsign(s->cw_text, callsign, sizeof(callsign));
+    switch (index) {
+    case 0: snprintf(out, capacity, "CQ DE %s K", callsign); break;
+    case 1: snprintf(out, capacity, "CQ×3 %s", callsign); break;
+    case 2: snprintf(out, capacity, "QRZ? %s", callsign); break;
+    default: snprintf(out, capacity, "%s TU 73", callsign); break;
+    }
+}
+
 static void cw_normalize_text(char *text)
 {
     char normalized[160];
@@ -1182,7 +1194,8 @@ static void refresh_cw_keyboard(struct app_ham *s)
         gsp_ham_toolbox_cwk_key8_set_text, gsp_ham_toolbox_cwk_key9_set_text,
     };
     for (int i = 0; i < 10; ++i) {
-        set_text_cached(s, key_fns[i], s->cw_digit_mode ? s_cw_key_digits[i] : s_cw_key_groups[i]);
+        set_text_cached(s, key_fns[i], s->cw_digit_mode ? s_cw_key_digits[i]
+                         : (i == 9 ? "空格" : s_cw_key_groups[i]));
     }
     set_text_cached(s, gsp_ham_toolbox_cwk_mode_label_set_text,
                     s->cw_digit_mode ? "数字模式" : "字母模式");
@@ -1203,9 +1216,9 @@ static void refresh_cw(struct app_ham *s)
         gsp_ham_toolbox_cw_quick2_set_text, gsp_ham_toolbox_cw_quick3_set_text,
     };
     for (int i = 0; i < 4; ++i) {
-        char candidate[160];
-        cw_candidate_text(s, i, candidate, sizeof(candidate));
-        set_text_cached(s, quick_fns[i], candidate);
+        char label[48];
+        cw_candidate_label(s, i, label, sizeof(label));
+        set_text_cached(s, quick_fns[i], label);
     }
     app_media_cw_t cw;
     svc_cw_get(s, &cw);
