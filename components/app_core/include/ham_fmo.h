@@ -51,8 +51,14 @@ typedef struct {
 typedef struct {
     char current_callsign[24];
     char grid[12];
+    double current_lat;
+    double current_lon;
+    bool current_gps;
     char last_callsign[24];
     char last_grid[12];
+    double last_lat;
+    double last_lon;
+    bool last_gps;
     char device[32];
     char antenna[32];
     char host_device[32];
@@ -89,6 +95,8 @@ typedef struct {
 void ham_fmo_view_reset(ham_fmo_view_t *view);
 void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json);
 bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json);
+bool ham_fmo_callsign_is_ai(const char *callsign);
+void ham_fmo_normalize_callsign(const char *callsign, char *out, size_t capacity);
 
 /** Classify an FMO voice packet source from its 32-bit vendor field. */
 ham_fmo_source_t ham_fmo_source_from_vendor(uint32_t vendor);

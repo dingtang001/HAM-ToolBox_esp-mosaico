@@ -11,6 +11,9 @@
 #endif
 #include "ham_fmo.h"
 #include "ham_sat_catalog.h"
+#include "ham_shortwave.h"
+
+#define APP_MEDIA_FMO_MAX_HOSTS 4
 
 #ifdef __cplusplus
 extern "C" {
@@ -106,11 +109,25 @@ typedef struct {
     bool station_connected;
     bool qso_log_loading;
     uint32_t log_page;
+    uint32_t qso_local_count;
     int64_t callsign_seen_ms;
-    char host[64];
+    char host[192];
+    char hosts[APP_MEDIA_FMO_MAX_HOSTS][40];
+    uint8_t host_count;
+    uint8_t primary_index;
+    char primary_host[40];
     char status[96];
+    char qso_sync_status[96];
+    bool audio_connected;
+    bool audio_muted;
+    char audio_status[48];
     char remote_address_grid[16];
     char remote_address_resolved_grid[16];
+    char remote_address_key[64];
+    char remote_address_resolved_key[64];
+    bool remote_address_has_gps;
+    double remote_address_lat;
+    double remote_address_lon;
     int64_t remote_address_requested_us;
     app_media_address_t remote_address;
     ham_fmo_view_t view;
@@ -125,6 +142,8 @@ uint32_t app_media_settings_version(void);
 void app_media_network_get(app_media_network_t *out);
 void app_media_weather_get(app_media_weather_t *out);
 void app_media_weather_refresh(void);
+void app_media_space_weather_get(ham_space_weather_t *out);
+void app_media_space_weather_refresh(void);
 void app_media_set_weather_location(double lat, double lon, double alt_m);
 void app_media_location_get(app_media_location_t *out);
 void app_media_address_get(app_media_address_t *out);
@@ -168,10 +187,15 @@ void app_media_fmo_set_host(const char *host);
 void app_media_fmo_reconnect(void);
 void app_media_fmo_refresh_station(void);
 void app_media_fmo_log_page(unsigned page);
+void app_media_fmo_sync_all(void);
+void app_media_fmo_cycle_primary(void);
+void app_media_fmo_audio_set_muted(bool muted);
 void app_media_fmo_select_station(int uid);
 /** Asynchronously resolve the reverse-geocoded address for a remote FMO
  * Maidenhead locator. Repeated calls with the same locator are cached. */
 void app_media_fmo_request_address(const char *grid);
+void app_media_fmo_request_location(const char *grid, bool has_gps,
+                                    double lat, double lon);
 
 /** Display brightness: automatic LDR mode by default, manual via +/- steps. */
 int app_media_brightness_get(bool *automatic);

@@ -218,6 +218,14 @@ static void test_fmo(void)
     assert(view.last_source == HAM_FMO_SOURCE_AI_PASSPORT);
     ham_fmo_parse_event(&view,
         "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"P.BG9EQY\",\"grid\":\"OM36tf\",\"isSpeaking\":true}}");
+    assert(strcmp(view.current_callsign, "BG9EQY") == 0);
+    assert(view.current_source == HAM_FMO_SOURCE_AI_PASSPORT);
+    char normalized_call[24];
+    ham_fmo_normalize_callsign("P.BI4RUX", normalized_call, sizeof(normalized_call));
+    assert(strcmp(normalized_call, "BI4RUX") == 0);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
         "{\"callsign\":\"BA4VAB\",\"grid\":\"PM01eu\",\"isSpeaking\":true}}");
     assert(view.current_source == HAM_FMO_SOURCE_FMO);
     ham_fmo_parse_event(&view,
@@ -298,6 +306,24 @@ static void test_fmo(void)
     assert(vendor_view.current_source == HAM_FMO_SOURCE_SOFTWARE);
     packet[80] ^= 1;
     assert(!ham_fmo_parse_voice_header(packet, sizeof(packet), &voice));
+
+    ham_fmo_view_t gps_view;
+    ham_fmo_view_reset(&gps_view);
+    ham_fmo_parse_event(&gps_view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"BG9EQY\",\"grid\":\"OM36tf\",\"latitude\":36.22917,"
+        "\"longitude\":107.625,\"isSpeaking\":true}}");
+    assert(gps_view.current_gps);
+    assert(fabs(gps_view.current_lat - 36.22917) < 0.0001);
+    assert(fabs(gps_view.current_lon - 107.625) < 0.0001);
+    ham_fmo_parse_event(&gps_view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"\",\"isSpeaking\":false}}");
+    assert(gps_view.last_gps && fabs(gps_view.last_lat - 36.22917) < 0.0001);
+    ham_fmo_parse_event(&gps_view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"BI4RUX\",\"grid\":\"PM01ds\",\"isSpeaking\":true}}");
+    assert(!gps_view.current_gps && strcmp(gps_view.grid, "PM01ds") == 0);
 
     assert(ham_fmo_parse_station(&view,
         "{\"type\":\"station\",\"subType\":\"getCurrentResponse\",\"data\":"
@@ -475,6 +501,40 @@ static void test_shortwave(void)
     assert(ham_hf_condition(band20, -30.0) == 1);
     assert(ham_hf_condition(ham_hf_band_at(7), -30.0) == 0);
     assert(ham_city_name(45.8, 126.5) != NULL);
+
+    static const char solar_xml[] =
+        "<solar><solardata><solarflux>111</solarflux><aindex>26</aindex>"
+        "<kindex>3</kindex><xray>B8.5</xray><sunspots>95</sunspots>"
+        "<solarwind>589.7</solarwind><magneticfield>-5.6</magneticfield>"
+        "<geomagfield>UNSETTLD</geomagfield><calculatedconditions>"
+        "<band name=\"80m-40m\" time=\"day\">Poor</band>"
+        "<band name=\"30m-20m\" time=\"day\">Good</band>"
+        "<band name=\"17m-15m\" time=\"day\">Fair</band>"
+        "<band name=\"12m-10m\" time=\"day\">Poor</band>"
+        "<band name=\"80m-40m\" time=\"night\">Fair</band>"
+        "<band name=\"30m-20m\" time=\"night\">Good</band>"
+        "<band name=\"17m-15m\" time=\"night\">Fair</band>"
+        "<band name=\"12m-10m\" time=\"night\">Poor</band>"
+        "</calculatedconditions></solardata></solar>";
+    ham_space_weather_t space;
+    assert(ham_space_weather_parse_xml(solar_xml, &space));
+    assert(space.valid && space.sunspots == 95);
+    assert(fabsf(space.solar_flux - 111.0f) < 0.1f);
+    assert(space.a_index == 26 && space.k_index == 3);
+    assert(strcmp(space.xray, "B8.5") == 0);
+    assert(strcmp(space.geomag, "UNSETTLD") == 0);
+    assert(space.hf_day[0] == 0 && space.hf_day[1] == 2);
+    assert(space.hf_night[0] == 1 && space.hf_night[3] == 0);
+    const ham_hf_band_t *band10 = ham_hf_band_at(9);
+    space.sunspots = 20;
+    space.solar_flux = 70.0f;
+    space.k_index = 2;
+    assert(ham_hf_condition_with_weather(band10, 50.0, &space) == 1);
+    space.sunspots = 150;
+    space.solar_flux = 160.0f;
+    assert(ham_hf_condition_with_weather(band10, 50.0, &space) == 2);
+    space.k_index = 8;
+    assert(ham_hf_condition_with_weather(band10, 50.0, &space) == 0);
 }
 
 static void test_orientation(void)

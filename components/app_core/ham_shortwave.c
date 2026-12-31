@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "ham_shortwave.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define PI 3.14159265358979323846
 #define DEG2RAD (PI / 180.0)
@@ -75,6 +79,137 @@ int ham_hf_condition(const ham_hf_band_t *band, double solar_elevation_deg)
         return 1;
     }
     return 0;
+}
+
+int ham_hf_condition_with_weather(const ham_hf_band_t *band,
+                                  double solar_elevation_deg,
+                                  const ham_space_weather_t *space)
+{
+    int condition = ham_hf_condition(band, solar_elevation_deg);
+    if (!band || !space || !space->valid) return condition;
+    int adjustment = 0;
+    if (space->k_index >= 7) adjustment -= 2;
+    else if (space->k_index >= 5) adjustment -= 1;
+
+    if (space->k_index <= 3 && band->low_mhz >= 14.0f) {
+        if (space->sunspots >= 100 || space->solar_flux >= 120.0f) adjustment += 1;
+        else if (space->sunspots < 50 && space->solar_flux < 80.0f) adjustment -= 1;
+    }
+
+    if (solar_elevation_deg > 20.0 && band->low_mhz < 10.0f &&
+            space->k_index < 5 &&
+            (space->xray[0] == 'M' || space->xray[0] == 'X')) {
+        adjustment -= 1;
+    }
+    condition += adjustment;
+    if (condition < 0) condition = 0;
+    if (condition > 2) condition = 2;
+    return condition;
+}
+
+static void xml_trim_copy(char *out, size_t capacity, const char *start,
+                          const char *end)
+{
+    if (!out || capacity == 0) return;
+    out[0] = '\0';
+    if (!start || !end || end < start) return;
+    while (start < end && isspace((unsigned char)*start)) start++;
+    while (end > start && isspace((unsigned char)end[-1])) end--;
+    size_t length = (size_t)(end - start);
+    if (length + 1 > capacity) length = capacity - 1;
+    memcpy(out, start, length);
+    out[length] = '\0';
+}
+
+static bool xml_simple_text(const char *xml, const char *tag, char *out,
+                            size_t capacity)
+{
+    if (!xml || !tag || !out || capacity == 0) return false;
+    char open[40], close[44];
+    const int open_length = snprintf(open, sizeof(open), "<%s>", tag);
+    const int close_length = snprintf(close, sizeof(close), "</%s>", tag);
+    if (open_length <= 0 || close_length <= 0 ||
+            (size_t)open_length >= sizeof(open) ||
+            (size_t)close_length >= sizeof(close)) return false;
+    const char *start = strstr(xml, open);
+    if (!start) return false;
+    start += (size_t)open_length;
+    const char *end = strstr(start, close);
+    if (!end) return false;
+    xml_trim_copy(out, capacity, start, end);
+    return out[0] != '\0';
+}
+
+static bool xml_int_value(const char *xml, const char *tag, int *out)
+{
+    char text[40];
+    if (!xml_simple_text(xml, tag, text, sizeof(text)) || !out) return false;
+    char *end = NULL;
+    const long value = strtol(text, &end, 10);
+    if (end == text) return false;
+    *out = (int)value;
+    return true;
+}
+
+static bool xml_float_value(const char *xml, const char *tag, float *out)
+{
+    char text[48];
+    if (!xml_simple_text(xml, tag, text, sizeof(text)) || !out) return false;
+    char *end = NULL;
+    const float value = strtof(text, &end);
+    if (end == text) return false;
+    *out = value;
+    return true;
+}
+
+static int xml_band_condition(const char *xml, const char *name, const char *time)
+{
+    if (!xml || !name || !time) return -1;
+    char open[96];
+    const int length = snprintf(open, sizeof(open),
+                                "<band name=\"%s\" time=\"%s\">", name, time);
+    if (length <= 0 || (size_t)length >= sizeof(open)) return -1;
+    const char *start = strstr(xml, open);
+    if (!start) return -1;
+    start += (size_t)length;
+    const char *end = strchr(start, '<');
+    char text[24];
+    xml_trim_copy(text, sizeof(text), start, end ? end : start + strlen(start));
+    if (!text[0]) return -1;
+    const char first = (char)tolower((unsigned char)text[0]);
+    if (first == 'g') return 2;
+    if (first == 'f') return 1;
+    if (first == 'p') return 0;
+    return -1;
+}
+
+bool ham_space_weather_parse_xml(const char *xml, ham_space_weather_t *out)
+{
+    if (!xml || !out) return false;
+    ham_space_weather_t parsed;
+    memset(&parsed, 0, sizeof(parsed));
+    for (int i = 0; i < 4; ++i) {
+        parsed.hf_day[i] = -1;
+        parsed.hf_night[i] = -1;
+    }
+    if (!xml_int_value(xml, "sunspots", &parsed.sunspots) ||
+            !xml_float_value(xml, "solarflux", &parsed.solar_flux) ||
+            !xml_int_value(xml, "aindex", &parsed.a_index) ||
+            !xml_int_value(xml, "kindex", &parsed.k_index) ||
+            !xml_float_value(xml, "solarwind", &parsed.solar_wind_km_s) ||
+            !xml_float_value(xml, "magneticfield", &parsed.magnetic_field_nt)) {
+        return false;
+    }
+    (void)xml_simple_text(xml, "xray", parsed.xray, sizeof(parsed.xray));
+    (void)xml_simple_text(xml, "geomagfield", parsed.geomag, sizeof(parsed.geomag));
+    static const char *const groups[4] = {"80m-40m", "30m-20m", "17m-15m", "12m-10m"};
+    for (int i = 0; i < 4; ++i) {
+        parsed.hf_day[i] = (int8_t)xml_band_condition(xml, groups[i], "day");
+        parsed.hf_night[i] = (int8_t)xml_band_condition(xml, groups[i], "night");
+    }
+    parsed.valid = true;
+    *out = parsed;
+    return true;
 }
 
 const char *ham_hf_condition_text(int condition)

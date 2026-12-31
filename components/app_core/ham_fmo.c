@@ -68,6 +68,43 @@ static const char *json_first_string(cJSON *obj, const char *const *names, size_
     return NULL;
 }
 
+static bool json_coordinate_pair(cJSON *obj, double *lat, double *lon)
+{
+    if (!cJSON_IsObject(obj) || !lat || !lon) return false;
+    static const char *const lat_names[] = {
+        "latitude", "lat", "latDeg", "gpsLat", "gps_lat", "Latitude"
+    };
+    static const char *const lon_names[] = {
+        "longitude", "lon", "lng", "lonDeg", "gpsLon", "gps_lon", "Longitude"
+    };
+    double latitude = 0.0, longitude = 0.0;
+    bool have_lat = false, have_lon = false;
+    for (size_t i = 0; i < sizeof(lat_names) / sizeof(lat_names[0]); ++i) {
+        if (json_number(obj, lat_names[i], &latitude)) { have_lat = true; break; }
+    }
+    for (size_t i = 0; i < sizeof(lon_names) / sizeof(lon_names[0]); ++i) {
+        if (json_number(obj, lon_names[i], &longitude)) { have_lon = true; break; }
+    }
+    if (!have_lat || !have_lon || latitude < -90.0 || latitude > 90.0 ||
+            longitude < -180.0 || longitude > 180.0) return false;
+    *lat = latitude;
+    *lon = longitude;
+    return true;
+}
+
+static bool json_extract_gps(cJSON *data, double *lat, double *lon)
+{
+    if (json_coordinate_pair(data, lat, lon)) return true;
+    static const char *const containers[] = {
+        "gps", "location", "position", "coordinates", "coords", "geo"
+    };
+    for (size_t i = 0; i < sizeof(containers) / sizeof(containers[0]); ++i) {
+        cJSON *child = cJSON_GetObjectItem(data, containers[i]);
+        if (json_coordinate_pair(child, lat, lon)) return true;
+    }
+    return false;
+}
+
 static const char *json_reachability_string(cJSON *data, const char *const *keys,
                                             size_t key_count)
 {
@@ -94,16 +131,28 @@ static const char *skip_json_spaces(const char *text)
 static bool callsign_has_ai_prefix(const char *callsign)
 {
     const char *text = skip_json_spaces(callsign);
-    return text && (text[0] == 'P' || text[0] == 'p') && text[1] == '-';
+    return text && (text[0] == 'P' || text[0] == 'p') &&
+           (text[1] == '-' || text[1] == '.');
 }
 
 static const char *callsign_without_ai_prefix(const char *callsign)
 {
     const char *text = skip_json_spaces(callsign);
-    if (text && (text[0] == 'P' || text[0] == 'p') && text[1] == '-') {
+    if (text && (text[0] == 'P' || text[0] == 'p') &&
+            (text[1] == '-' || text[1] == '.')) {
         text = skip_json_spaces(text + 2);
     }
     return text;
+}
+
+bool ham_fmo_callsign_is_ai(const char *callsign)
+{
+    return callsign_has_ai_prefix(callsign);
+}
+
+void ham_fmo_normalize_callsign(const char *callsign, char *out, size_t capacity)
+{
+    copy_field(out, capacity, callsign_without_ai_prefix(callsign));
 }
 
 static bool callsigns_equal(const char *a, const char *b)
@@ -152,6 +201,9 @@ static void remove_owner_from_view(ham_fmo_view_t *view)
     if (callsign_is_owner(view, view->current_callsign)) {
         view->current_callsign[0] = '\0';
         view->grid[0] = '\0';
+        view->current_lat = 0.0;
+        view->current_lon = 0.0;
+        view->current_gps = false;
         view->current_source = HAM_FMO_SOURCE_UNKNOWN;
         view->current_qso_count = 0;
         view->current_qso_count_known = false;
@@ -162,6 +214,9 @@ static void remove_owner_from_view(ham_fmo_view_t *view)
     if (callsign_is_owner(view, view->last_callsign)) {
         view->last_callsign[0] = '\0';
         view->last_grid[0] = '\0';
+        view->last_lat = 0.0;
+        view->last_lon = 0.0;
+        view->last_gps = false;
         view->last_source = HAM_FMO_SOURCE_UNKNOWN;
         view->last_qso_count = 0;
         view->last_qso_count_known = false;
@@ -309,6 +364,8 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
             const char *raw_call = json_string(data, "callsign");
             const char *call = callsign_without_ai_prefix(raw_call);
             const char *grid = json_string(data, "grid");
+            double gps_lat = 0.0, gps_lon = 0.0;
+            const bool has_gps = json_extract_gps(data, &gps_lat, &gps_lon);
             const ham_fmo_source_t source = classify_source(raw_call, data, grid);
             cJSON *speak = cJSON_GetObjectItem(data, "isSpeaking");
             cJSON *host_item = cJSON_GetObjectItem(data, "isHost");
@@ -349,12 +406,18 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
                         copy_field(view->last_callsign, sizeof(view->last_callsign),
                                    view->current_callsign);
                         copy_field(view->last_grid, sizeof(view->last_grid), view->grid);
+                        view->last_lat = view->current_lat;
+                        view->last_lon = view->current_lon;
+                        view->last_gps = view->current_gps;
                         view->last_qso_count = view->current_qso_count;
                         view->last_qso_count_known = view->current_qso_count_known;
                         view->last_source = view->current_source;
                     }
                     copy_field(view->current_callsign, sizeof(view->current_callsign), call);
                     copy_field(view->grid, sizeof(view->grid), grid);
+                    view->current_lat = has_gps ? gps_lat : 0.0;
+                    view->current_lon = has_gps ? gps_lon : 0.0;
+                    view->current_gps = has_gps;
                     copy_field(view->device, sizeof(view->device), device);
                     copy_field(view->antenna, sizeof(view->antenna), antenna);
                     view->current_qso_count = 0;
@@ -363,6 +426,11 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
                     view->callsign_seq++;
                 } else {
                     if (grid && grid[0]) copy_field(view->grid, sizeof(view->grid), grid);
+                    if (has_gps) {
+                        view->current_lat = gps_lat;
+                        view->current_lon = gps_lon;
+                        view->current_gps = true;
+                    }
                     if (device && device[0]) copy_field(view->device, sizeof(view->device), device);
                     if (antenna && antenna[0])
                         copy_field(view->antenna, sizeof(view->antenna), antenna);
@@ -377,12 +445,18 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
                     copy_field(view->last_callsign, sizeof(view->last_callsign),
                                view->current_callsign);
                     copy_field(view->last_grid, sizeof(view->last_grid), view->grid);
+                    view->last_lat = view->current_lat;
+                    view->last_lon = view->current_lon;
+                    view->last_gps = view->current_gps;
                     view->last_qso_count = view->current_qso_count;
                     view->last_qso_count_known = view->current_qso_count_known;
                     view->last_source = view->current_source;
                 } else if (!view->current_callsign[0] && call && call[0]) {
                     copy_field(view->last_callsign, sizeof(view->last_callsign), call);
                     copy_field(view->last_grid, sizeof(view->last_grid), grid);
+                    view->last_lat = has_gps ? gps_lat : 0.0;
+                    view->last_lon = has_gps ? gps_lon : 0.0;
+                    view->last_gps = has_gps;
                     view->last_source = source;
                 }
                 view->speaking = false;

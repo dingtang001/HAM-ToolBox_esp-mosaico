@@ -199,7 +199,7 @@ static esp_err_t web_settings_handler(httpd_req_t *req)
     double lat = next.lat, lon = next.lon, alt_m = next.alt_m, tz = next.timezone_hours;
     double volume = next.volume, tone = next.tone_hz, wpm = next.wpm;
     char radio_url[HAM_SETTINGS_URL_MAX];
-    char fmo_host[64];
+    char fmo_host[192];
     snprintf(radio_url, sizeof(radio_url), "%s", next.custom_url);
     app_media_fmo_t fmo_snapshot;
     app_media_fmo_get(&fmo_snapshot);

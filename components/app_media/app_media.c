@@ -59,6 +59,7 @@ static const char *TAG = "app_media";
 #define AUDIO_BUF_SAMPLES 1024
 #define MIC_CHUNK_SAMPLES 512
 #define WEATHER_REFRESH_MS (15 * 60 * 1000)
+#define SPACE_WEATHER_REFRESH_MS (30 * 60 * 1000)
 #define ADDRESS_RETRY_US 60000000LL
 #define ADDRESS_REFRESH_SEC (24 * 60 * 60)
 #define ADDRESS_RESPONSE_MAX 8192
@@ -71,6 +72,7 @@ static const char *TAG = "app_media";
 #define NET_EPHEM_BIT BIT2
 #define NET_FMO_BIT BIT3
 #define NET_FMO_ADDRESS_BIT BIT4
+#define NET_SPACE_WEATHER_BIT BIT5
 
 typedef enum {
     MEDIA_CMD_RADIO_START = 1,
@@ -90,6 +92,8 @@ typedef enum {
     MEDIA_CMD_FMO_RECONNECT,
     MEDIA_CMD_FMO_REFRESH_STATION,
     MEDIA_CMD_FMO_LOG_PAGE,
+    MEDIA_CMD_FMO_FULL_SYNC,
+    MEDIA_CMD_FMO_PRIMARY_NEXT,
     MEDIA_CMD_FMO_SET_STATION,
 } media_cmd_type_t;
 
@@ -126,6 +130,7 @@ typedef struct {
 
     app_media_network_t network;
     app_media_weather_t weather;
+    ham_space_weather_t space_weather;
     app_media_address_t address;
     app_media_radio_t radio;
     app_media_cw_t cw;
@@ -134,6 +139,8 @@ typedef struct {
     double weather_lon;
     double weather_alt;
     int64_t weather_requested_us;
+    int64_t space_weather_requested_us;
+    int64_t space_weather_updated_us;
     int64_t address_requested_us;
 
     esp_codec_dev_handle_t speaker;
@@ -189,18 +196,24 @@ typedef struct {
     uint32_t sstv_record_samples;
 
     app_media_fmo_t fmo;
-    esp_websocket_client_handle_t fmo_event_ws;
-    esp_websocket_client_handle_t fmo_station_ws;
-    char fmo_event_buf[2048];
-    char fmo_station_buf[4096];
-    size_t fmo_event_len;
-    size_t fmo_station_len;
+    esp_websocket_client_handle_t fmo_event_ws[APP_MEDIA_FMO_MAX_HOSTS];
+    esp_websocket_client_handle_t fmo_station_ws[APP_MEDIA_FMO_MAX_HOSTS];
+    char *fmo_event_buf[APP_MEDIA_FMO_MAX_HOSTS];
+    char *fmo_station_buf[APP_MEDIA_FMO_MAX_HOSTS];
+    size_t fmo_event_len[APP_MEDIA_FMO_MAX_HOSTS];
+    size_t fmo_station_len[APP_MEDIA_FMO_MAX_HOSTS];
+    bool fmo_event_up[APP_MEDIA_FMO_MAX_HOSTS];
+    bool fmo_station_up[APP_MEDIA_FMO_MAX_HOSTS];
+    esp_websocket_client_handle_t fmo_audio_ws;
+    int16_t *fmo_audio_ring;
+    size_t fmo_audio_head, fmo_audio_tail, fmo_audio_count;
+    TaskHandle_t fmo_audio_task;
+    atomic_bool fmo_audio_stop;
+    atomic_bool fmo_audio_running;
+    uint8_t fmo_audio_carry;
+    bool fmo_audio_has_carry;
+    int64_t fmo_audio_last_data_us;
     bool fmo_started;
-    bool fmo_call_scanning;
-    bool fmo_call_scan_restart;
-    uint32_t fmo_call_scan_page;
-    uint32_t fmo_call_scan_count;
-    char fmo_call_scan_target[24];
     atomic_int imu_gesture;
 #if CONFIG_HAM_IMU_ORIENTATION_ENABLE
     atomic_int imu_orientation_deg;
@@ -638,6 +651,43 @@ static bool fetch_weather(double lat, double lon, app_media_weather_t *out)
     return true;
 }
 
+static bool fetch_space_weather(ham_space_weather_t *out)
+{
+    char response[4096] = {0};
+    http_body_t body = {
+        .body = response,
+        .capacity = sizeof(response),
+        .length = 0,
+    };
+    esp_http_client_config_t config = {
+        .url = "https://www.hamqsl.com/solarxml.php",
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 12000,
+        .buffer_size = 1024,
+        .buffer_size_tx = 512,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .event_handler = weather_http_event,
+        .user_data = &body,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (!client) return false;
+    const esp_err_t err = esp_http_client_perform(client);
+    const int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+    ham_space_weather_t parsed;
+    const bool ok = err == ESP_OK && status == 200 && body.length > 0 &&
+                    ham_space_weather_parse_xml(response, &parsed);
+    if (!ok) {
+        ESP_LOGW(TAG, "space weather request failed: %s status=%d",
+                 esp_err_to_name(err), status);
+        return false;
+    }
+    parsed.updated_unix = (int64_t)time(NULL);
+    parsed.fresh = true;
+    *out = parsed;
+    return true;
+}
+
 static bool fetch_address(double lat, double lon, app_media_address_t *out)
 {
     char url[320];
@@ -711,6 +761,27 @@ static void weather_refresh_now(void)
     }
 }
 
+static void space_weather_refresh_now(void)
+{
+    lock_media();
+    s_media.space_weather.fresh = false;
+    unlock_media();
+    ham_space_weather_t space;
+    const bool ok = fetch_space_weather(&space);
+    const int64_t now_us = esp_timer_get_time();
+    lock_media();
+    s_media.space_weather_requested_us = now_us;
+    if (ok) {
+        s_media.space_weather = space;
+        s_media.space_weather_updated_us = now_us;
+    }
+    unlock_media();
+    if (ok) {
+        ESP_LOGI(TAG, "space weather SSN=%d F10.7=%.0f Kp=%d A=%d",
+                 space.sunspots, space.solar_flux, space.k_index, space.a_index);
+    }
+}
+
 static void address_refresh_now(void)
 {
     double lat;
@@ -733,21 +804,28 @@ static void address_refresh_now(void)
 
 static void fmo_remote_address_refresh_now(void)
 {
+    char key[64] = {0};
     char grid[16];
+    double lat = 0.0, lon = 0.0;
+    bool has_gps = false;
     lock_media();
+    copy_text(key, sizeof(key), s_media.fmo.remote_address_key);
     copy_text(grid, sizeof(grid), s_media.fmo.remote_address_grid);
+    has_gps = s_media.fmo.remote_address_has_gps;
+    lat = s_media.fmo.remote_address_lat;
+    lon = s_media.fmo.remote_address_lon;
     unlock_media();
-    if (!grid[0]) return;
+    if (!key[0]) return;
 
-    double lat = 0.0;
-    double lon = 0.0;
     app_media_address_t address = {0};
-    const bool ok = ham_grid_to_latlon(grid, &lat, &lon) &&
+    const bool ok = (has_gps || ham_grid_to_latlon(grid, &lat, &lon)) &&
                     fetch_address(lat, lon, &address);
     const int64_t requested_us = esp_timer_get_time();
     lock_media();
-    if (strcmp(grid, s_media.fmo.remote_address_grid) == 0) {
+    if (strcmp(key, s_media.fmo.remote_address_key) == 0) {
         s_media.fmo.remote_address_requested_us = requested_us;
+        copy_text(s_media.fmo.remote_address_resolved_key,
+                  sizeof(s_media.fmo.remote_address_resolved_key), key);
         copy_text(s_media.fmo.remote_address_resolved_grid,
                   sizeof(s_media.fmo.remote_address_resolved_grid), grid);
         if (ok) {
@@ -762,9 +840,9 @@ static void fmo_remote_address_refresh_now(void)
     }
     unlock_media();
     if (ok) {
-        ESP_LOGI(TAG, "FMO remote address %s: %s", grid, address.text);
+        ESP_LOGI(TAG, "FMO remote address %s: %s", key, address.text);
     } else {
-        ESP_LOGW(TAG, "FMO remote address request failed: %s", grid);
+        ESP_LOGW(TAG, "FMO remote address request failed: %s", key);
     }
 }
 
@@ -779,7 +857,8 @@ static void network_worker(void *arg)
     for (;;) {
         const EventBits_t bits = xEventGroupWaitBits(
             s_media.events,
-            NET_ONLINE_BIT | NET_WEATHER_BIT | NET_EPHEM_BIT | NET_FMO_BIT | NET_FMO_ADDRESS_BIT,
+            NET_ONLINE_BIT | NET_WEATHER_BIT | NET_EPHEM_BIT | NET_FMO_BIT |
+                NET_FMO_ADDRESS_BIT | NET_SPACE_WEATHER_BIT,
             pdTRUE, pdFALSE, pdMS_TO_TICKS(1000));
         if (!s_media.network.configured) {
             continue;
@@ -806,17 +885,29 @@ static void network_worker(void *arg)
         if (now <= 1700000000) {
             continue;
         }
+        fmo_periodic_sync();
         const int today = (int)(now / 86400);
         bool ephem_due;
         bool weather_due;
+        bool space_weather_due;
         bool address_due;
         bool fmo_address_due;
         lock_media();
         ephem_due = (bits & NET_EPHEM_BIT) || s_media.ephem_last_day != today;
         const int64_t elapsed_us = esp_timer_get_time() - s_media.weather_requested_us;
+        const int64_t space_elapsed_us =
+            esp_timer_get_time() - s_media.space_weather_requested_us;
+        const int64_t space_age_us =
+            esp_timer_get_time() - s_media.space_weather_updated_us;
         const int64_t address_elapsed_us = esp_timer_get_time() - s_media.address_requested_us;
         weather_due = (bits & NET_WEATHER_BIT) || (!s_media.weather.valid && elapsed_us > 60000000LL) ||
                       elapsed_us > (int64_t)WEATHER_REFRESH_MS * 1000;
+        space_weather_due = (bits & NET_SPACE_WEATHER_BIT) ||
+                            (!s_media.space_weather.valid &&
+                             (s_media.space_weather_requested_us == 0 ||
+                              space_elapsed_us > 60000000LL)) ||
+                            (s_media.space_weather.valid &&
+                             space_age_us > (int64_t)SPACE_WEATHER_REFRESH_MS * 1000);
         address_due = (bits & NET_WEATHER_BIT) ||
                       (s_media.address.valid
                            ? (now - s_media.address.updated_unix >= ADDRESS_REFRESH_SEC)
@@ -826,10 +917,10 @@ static void network_worker(void *arg)
             esp_timer_get_time() - s_media.fmo.remote_address_requested_us;
         const bool fmo_remote_ready =
             s_media.fmo.remote_address.valid &&
-            strcmp(s_media.fmo.remote_address_grid,
-                   s_media.fmo.remote_address_resolved_grid) == 0 &&
+            strcmp(s_media.fmo.remote_address_key,
+                   s_media.fmo.remote_address_resolved_key) == 0 &&
             now - s_media.fmo.remote_address.updated_unix < ADDRESS_REFRESH_SEC;
-        fmo_address_due = s_media.fmo.remote_address_grid[0] && !fmo_remote_ready &&
+        fmo_address_due = s_media.fmo.remote_address_key[0] && !fmo_remote_ready &&
                           (s_media.fmo.remote_address_requested_us == 0 ||
                            fmo_address_elapsed_us > ADDRESS_RETRY_US);
         unlock_media();
@@ -838,6 +929,9 @@ static void network_worker(void *arg)
         }
         if (weather_due) {
             weather_refresh_now();
+        }
+        if (space_weather_due) {
+            space_weather_refresh_now();
         }
         if (address_due) {
             address_refresh_now();
@@ -1288,28 +1382,41 @@ static void handle_command(media_cmd_t *cmd)
         fmo_restart_clients();
         break;
     case MEDIA_CMD_FMO_REFRESH_STATION:
-        (void)fmo_send_current();
-        (void)fmo_send_pinned_list();
-        (void)fmo_send_station_list();
-        (void)fmo_send_active_list();
-        (void)fmo_send_qso_latest();
+        {
+            int primary = 0;
+            lock_media();
+            primary = s_media.fmo.primary_index;
+            unlock_media();
+            (void)fmo_send_current(primary);
+            (void)fmo_send_pinned_list(primary);
+            (void)fmo_send_station_list(primary);
+            (void)fmo_send_active_list(primary);
+        }
         fmo_refresh_known_call_count();
         break;
     case MEDIA_CMD_FMO_LOG_PAGE:
         if (cmd->value >= 0) {
             lock_media();
             s_media.fmo.log_page = (uint32_t)cmd->value;
-            s_media.fmo.qso_log_loading = true;
+            s_media.fmo.qso_log_loading = false;
+            fmo_local_render_page_locked();
             unlock_media();
-            if (fmo_send_qso_page((unsigned)cmd->value, HAM_FMO_MAX_QSO_LOGS) < 0) {
-                lock_media();
-                s_media.fmo.qso_log_loading = false;
-                unlock_media();
-            }
         }
         break;
+    case MEDIA_CMD_FMO_FULL_SYNC:
+        fmo_queue_full_sync_all();
+        break;
+    case MEDIA_CMD_FMO_PRIMARY_NEXT:
+        fmo_cycle_primary_now();
+        break;
     case MEDIA_CMD_FMO_SET_STATION:
-        if (cmd->value >= 0) (void)fmo_send_set_station(cmd->value);
+        if (cmd->value >= 0) {
+            int primary = 0;
+            lock_media();
+            primary = s_media.fmo.primary_index;
+            unlock_media();
+            (void)fmo_send_set_station(primary, cmd->value);
+        }
         break;
     }
 }
@@ -1477,12 +1584,36 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     if (!s_media.sstv_encoder) s_media.sstv_encoder = calloc(1, sizeof(*s_media.sstv_encoder));
     if (!s_media.sstv_camera_image) s_media.sstv_camera_image = calloc(1, SSTV_BYTES);
     copy_text(s_media.sstv.status, sizeof(s_media.sstv.status), "Robot36 · 等待操作");
+    s_media.fmo.audio_muted = true;
+    copy_text(s_media.fmo.audio_status, sizeof(s_media.fmo.audio_status),
+              "FMO 语音默认静音");
+    for (int i = 0; i < APP_MEDIA_FMO_MAX_HOSTS; ++i) {
+        s_media.fmo_event_buf[i] = heap_caps_calloc(1, 2048,
+                                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!s_media.fmo_event_buf[i]) s_media.fmo_event_buf[i] = calloc(1, 2048);
+        s_media.fmo_station_buf[i] = heap_caps_calloc(1, 4096,
+                                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!s_media.fmo_station_buf[i]) s_media.fmo_station_buf[i] = calloc(1, 4096);
+    }
+    s_media.fmo_audio_ring = heap_caps_calloc(FMO_AUDIO_RING_SAMPLES,
+                                              sizeof(s_media.fmo_audio_ring[0]),
+                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_media.fmo_audio_ring)
+        s_media.fmo_audio_ring = calloc(FMO_AUDIO_RING_SAMPLES,
+                                        sizeof(s_media.fmo_audio_ring[0]));
+    atomic_init(&s_media.fmo_audio_stop, false);
+    atomic_init(&s_media.fmo_audio_running, false);
     fmo_load_saved_host();
+    fmo_local_logs_load();
     (void)load_sat_catalog();
     s_media.active = true;
     if (xTaskCreate(media_worker, "media_worker", 8192, NULL, 4, &s_media.worker) != pdPASS) {
         s_media.active = false;
         return ESP_ERR_NO_MEM;
+    }
+    if (s_media.fmo_audio_ring) {
+        (void)xTaskCreate(fmo_audio_task, "fmo_audio", 4096, NULL, 3,
+                          &s_media.fmo_audio_task);
     }
     char selected_ssid[33] = {0};
     char selected_password[65] = {0};
@@ -1585,6 +1716,22 @@ void app_media_weather_get(app_media_weather_t *out)
 void app_media_weather_refresh(void)
 {
     if (s_media.events) xEventGroupSetBits(s_media.events, NET_WEATHER_BIT);
+}
+
+void app_media_space_weather_get(ham_space_weather_t *out)
+{
+    if (!out) return;
+    lock_media();
+    *out = s_media.space_weather;
+    out->fresh = out->valid && s_media.space_weather_updated_us != 0 &&
+                 (esp_timer_get_time() - s_media.space_weather_updated_us) <
+                     (int64_t)SPACE_WEATHER_REFRESH_MS * 1000;
+    unlock_media();
+}
+
+void app_media_space_weather_refresh(void)
+{
+    if (s_media.events) xEventGroupSetBits(s_media.events, NET_SPACE_WEATHER_BIT);
 }
 
 void app_media_set_weather_location(double lat, double lon, double alt_m)
