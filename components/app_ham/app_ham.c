@@ -45,8 +45,8 @@ static const char *TAG = "app_ham";
 #define SAT_ORBIT_POINTS 48
 #define FMO_QTH_VIEW_WIDTH 286
 #define FMO_QTH_PADDING_X 14
-#define FMO_POPUP_ADDRESS_VIEW_WIDTH 384
-#define FMO_POPUP_ADDRESS_FONT_SIZE 24
+#define FMO_POPUP_ADDRESS_VIEW_WIDTH 424
+#define FMO_POPUP_ADDRESS_FONT_SIZE 28
 #define EXAM_MAGIC 0x48455831u
 
 #define COLOR_BG 0x08131Bu
@@ -3401,14 +3401,13 @@ static void draw_fmo_popup_map(const esp_gsp_canvas_surface_t *surface, void *ct
 {
     struct app_ham *s = ctx;
     if (!surface || !surface->pixels) return;
-    const int full_w = 432, full_h = 432;
+    const int full_w = 480, full_h = 480;
     canvas_fill(surface, rgb565(13, 32, 45));
     if (!s || !s->fmo_map_valid) return;
 
-    const int map_x0 = 16, map_x1 = 416;
-    const int map_y0 = 220, map_y1 = 358;
+    const int map_x0 = 32, map_x1 = 448;
     const float cx = (map_x0 + map_x1) * 0.5f;
-    const float cy = (map_y0 + map_y1) * 0.5f;
+    const float cy = 326.0f;
     const float lon_scale = 0.80f;
     const float my_lat = s->fmo_map_my_lat;
     const float my_lon = s->fmo_map_my_lon;
@@ -3418,8 +3417,8 @@ static void draw_fmo_popup_map(const esp_gsp_canvas_surface_t *surface, void *ct
     const float mid_lon = (my_lon + peer_lon) * 0.5f;
     const float dx = fabsf(peer_lon - my_lon) * lon_scale;
     const float dy = fabsf(peer_lat - my_lat);
-    const float avail_w = (float)(map_x1 - map_x0 - 40);
-    const float avail_h = (float)(map_y1 - map_y0 - 32);
+    const float avail_w = (float)(map_x1 - map_x0 - 48);
+    const float avail_h = 108.0f;
     float scale = 1e6f;
     if (dx > 0.05f) scale = fminf(scale, avail_w / dx);
     if (dy > 0.05f) scale = fminf(scale, avail_h / dy);
