@@ -814,8 +814,8 @@ static char *fmo_map_download(size_t *out_length)
         .url = FMO_MAP_API_URL,
         .method = HTTP_METHOD_GET,
         .timeout_ms = 30000,
-        .buffer_size = 4096,
-        .buffer_size_tx = 1024,
+        .buffer_size = 1024,
+        .buffer_size_tx = 512,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .event_handler = weather_http_event,
         .user_data = &body,
@@ -960,8 +960,13 @@ static bool aprs_reach_start(void)
     if (!s_aprs_reach) return false;
     if (!s_aprs_reach_write_lock)
         s_aprs_reach_write_lock = xSemaphoreCreateMutex();
-    if (xTaskCreate(aprs_is_task, "aprs_is", 8192, NULL, 2,
-                    &s_aprs_is_task_handle) != pdPASS) {
+    BaseType_t created = xTaskCreateWithCaps(
+        aprs_is_task, "aprs_is", 8192, NULL, 2, &s_aprs_is_task_handle,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (created != pdPASS)
+        created = xTaskCreate(aprs_is_task, "aprs_is", 6144, NULL, 2,
+                              &s_aprs_is_task_handle);
+    if (created != pdPASS) {
         ESP_LOGW(TAG, "APRS-IS task allocation failed");
         s_aprs_is_task_handle = NULL;
         return false;
