@@ -138,9 +138,8 @@ label("pg_menu", "menu_sub", 34, 110, 416, 24, "选择要打开的功能", 16, M
 menu_cards = [
     ("menu_radio", 32, 140, "网络广播\n在线音频", "open_radio", AMBER),
     ("menu_settings", 248, 140, "设置\n位置·网络·音量", "open_settings", TEAL),
-    ("menu_exam", 32, 205, "考试刷题\nA·B·C 题库", "open_exam", PURPLE),
     ("menu_shortwave", 248, 205, "短波传播\n昼夜传播", "open_shortwave", BLUE),
-    ("menu_cw", 32, 270, "CW 收发\n编码·解码", "open_cw", RED),
+    ("menu_cw", 32, 270, "CW 收发", "open_cw", RED),
     ("menu_sat", 248, 270, "卫星跟踪\n每日星历", "open_satellite", GREEN),
     ("menu_sstv", 32, 335, "SSTV\n接收·发射", "open_sstv", "#FF8FC7"),
     ("menu_fmo", 248, 335, "FMO 监控\n局域网状态", "open_fmo", "#7BD8FF"),
@@ -202,30 +201,6 @@ label("set_audio_card", "set_nmea", 14, 88, 412, 30, "GPS：未启用串口 NMEA
 label("pg_settings", "set_footer", 24, 404, 432, 48,
       "位置与参数即时保存。未收到 NMEA 定位时，\n太阳能传播、天气与卫星预测使用上方坐标。",
       13, MUTED, "left", False, False, CARD, 12)
-
-# ---------------------------------------------------------------- Exam
-page("pg_exam")
-header("pg_exam", "考试刷题")
-for idx, (name, text) in enumerate([("exam_tab_a", "A 类"), ("exam_tab_b", "B 类"), ("exam_tab_c", "C 类")]):
-    button("pg_exam", name, 24 + idx * 146, 82, 140, 46, text, "exam_class", idx, 18, CARD, AMBER, dynamic=True)
-container("pg_exam", "exam_stats_card", 24, 142, 432, 142, CARD, 20, LINE)
-for idx, name in enumerate(["exam_count", "exam_best", "exam_accuracy", "exam_progress"]):
-    label("exam_stats_card", name, 18, 12 + idx * 31, 396, 28, "—", 16, TEXT if idx < 2 else MUTED, "left", True)
-button("pg_exam", "exam_start_seq", 24, 300, 432, 50, "开始顺序练习", "exam_start", 0, 19, AMBER, BG)
-button("pg_exam", "exam_start_random", 24, 358, 432, 46, "随机练习", "exam_start", 1, 17, TEAL, BG)
-button("pg_exam", "exam_reset", 24, 414, 432, 46, "重置本类进度", "exam_reset", size=16, bg=CARD2, fg=RED)
-
-# ------------------------------------------------------------- Exam quiz
-page("pg_exam_quiz")
-button("pg_exam_quiz", "quiz_back", 18, 22, 70, 42, "‹ 返回", "back", size=15, bg=CARD2)
-label("pg_exam_quiz", "quiz_title", 98, 24, 240, 36, "A 类练习", 22, TEXT, "left", True)
-label("pg_exam_quiz", "quiz_progress", 332, 30, 128, 26, "1 / 683", 15, MUTED, "right", True)
-label("pg_exam_quiz", "quiz_prompt", 24, 70, 432, 106, "正在载入题目…", 15, TEXT, "left", True, False, None, 0, "clip")
-label("pg_exam_quiz", "quiz_feedback", 24, 176, 432, 24, "", 14, TEAL, "left", True, True)
-for idx in range(4):
-    button("pg_exam_quiz", f"quiz_opt{idx}", 20, 202 + idx * 52, 440, 46,
-           f"{chr(65 + idx)}. —", "quiz_option", idx, 14, CARD, TEXT, dynamic=True, align="left")
-button("pg_exam_quiz", "quiz_action", 120, 412, 240, 46, "提交答案", "quiz_action", size=18, bg=AMBER, fg=BG, dynamic=True)
 
 # ----------------------------------------------------------- Shortwave
 page("pg_shortwave")

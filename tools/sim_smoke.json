@@ -89,61 +89,24 @@
       "frames": 3
     },
     {
-      "action": "tap",
-      "name": "menu_exam"
-    },
-    {
       "action": "wait",
       "frames": 3
-    },
-    {
-      "action": "screenshot",
-      "file": "05_exam.png"
-    },
-    {
-      "action": "tap",
-      "name": "exam_start_seq"
     },
     {
       "action": "wait",
       "frames": 4
     },
     {
-      "action": "expect_visible",
-      "name": "pg_exam_quiz",
-      "visible": true
-    },
-    {
-      "action": "tap",
-      "name": "quiz_opt0"
-    },
-    {
       "action": "wait",
       "frames": 2
     },
     {
-      "action": "tap",
-      "name": "quiz_action"
-    },
-    {
       "action": "wait",
       "frames": 3
     },
     {
-      "action": "screenshot",
-      "file": "06_exam_answer.png"
-    },
-    {
-      "action": "tap",
-      "name": "quiz_back"
-    },
-    {
       "action": "wait",
       "frames": 3
-    },
-    {
-      "action": "tap",
-      "name": "pg_exam_back"
     },
     {
       "action": "wait",

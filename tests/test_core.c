@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "ham_exam.h"
 #include "ham_fmo.h"
 #include "ham_morse.h"
 #include "ham_sat_catalog.h"
@@ -108,20 +107,6 @@ static void test_sstv_roundtrip(void)
     free(encoder);
     free(decoder);
     free(pcm);
-}
-
-static void test_exam(void)
-{
-    assert(ham_exam_init());
-    assert(ham_exam_count(HAM_EXAM_A) == 683);
-    assert(ham_exam_count(HAM_EXAM_B) == 1143);
-    assert(ham_exam_count(HAM_EXAM_C) == 1282);
-    ham_exam_question_t q;
-    assert(ham_exam_get(HAM_EXAM_A, 0, &q));
-    assert(strcmp(q.answer, "AC") == 0);
-    assert(strstr(q.prompt, "无线电管理") != NULL);
-    assert(strlen(q.options[0]) > 4);
-    ham_exam_shutdown();
 }
 
 static void test_write_le16(uint8_t *out, uint16_t value)
@@ -641,7 +626,6 @@ int main(void)
 {
     test_morse_and_decoder();
     test_sstv_roundtrip();
-    test_exam();
     test_fmo();
     test_satellite_catalog();
     test_shortwave();

@@ -719,28 +719,6 @@
   },
   {
    "type": "button",
-   "parent_name": "menu_scroll",
-   "name": "menu_exam",
-   "x": 24,
-   "y": 174,
-   "w": 208,
-   "h": 124,
-   "text": "模考",
-   "font_size": 26,
-   "bg_color": "#11232F",
-   "fg_color": "#B59CFF",
-   "radius": 22,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "open_exam"
-    }
-   ]
-  },
-  {
-   "type": "button",
    "parent_name": "pg_menu",
    "name": "menu_shortwave",
    "x": 248,
@@ -766,11 +744,11 @@
    "type": "button",
    "parent_name": "menu_scroll",
    "name": "menu_cw",
-   "x": 24,
-   "y": 450,
+   "x": 248,
+   "y": 312,
    "w": 208,
    "h": 124,
-   "text": "CW 收发\n编码·解码",
+   "text": "CW 收发",
    "font_size": 26,
    "bg_color": "#11232F",
    "fg_color": "#FF7A6B",
@@ -788,9 +766,9 @@
    "type": "button",
    "parent_name": "menu_scroll",
    "name": "menu_about",
-   "x": 248,
+   "x": 24,
    "y": 450,
-   "w": 208,
+   "w": 432,
    "h": 124,
    "text": "关于",
    "font_size": 26,
@@ -810,7 +788,7 @@
    "type": "button",
    "parent_name": "menu_scroll",
    "name": "menu_sat",
-   "x": 248,
+   "x": 24,
    "y": 174,
    "w": 208,
    "h": 124,
@@ -832,8 +810,8 @@
    "type": "button",
    "parent_name": "menu_scroll",
    "name": "menu_sstv",
-   "x": 24,
-   "y": 312,
+   "x": 248,
+   "y": 174,
    "w": 208,
    "h": 124,
    "text": "SSTV",
@@ -854,7 +832,7 @@
    "type": "button",
    "parent_name": "menu_scroll",
    "name": "menu_fmo",
-   "x": 248,
+   "x": 24,
    "y": 312,
    "w": 208,
    "h": 124,
@@ -1785,538 +1763,6 @@
    "overflow": "ellipsis",
    "dynamic": [
     "text"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "root",
-   "name": "pg_exam",
-   "x": 0,
-   "y": 0,
-   "w": 480,
-   "h": 480,
-   "bind": "pg_exam",
-   "bind_target": "visible",
-   "bg_color": "#08131B",
-   "hidden": true,
-   "dynamic": [
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam",
-   "name": "pg_exam_back",
-   "x": 20,
-   "y": 24,
-   "w": 72,
-   "h": 44,
-   "text": "< 返回",
-   "font_size": 16,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "back"
-    }
-   ],
-   "hidden": true
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam",
-   "name": "pg_exam_title",
-   "x": 20,
-   "y": 18,
-   "w": 300,
-   "h": 46,
-   "text": "考试刷题",
-   "font_size": 30,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis"
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam",
-   "name": "exam_tab_a",
-   "x": 24,
-   "y": 82,
-   "w": 140,
-   "h": 46,
-   "text": "A 类",
-   "font_size": 20,
-   "bg_color": "#11232F",
-   "fg_color": "#FFB454",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "exam_class",
-     "arg": 0
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam",
-   "name": "exam_tab_b",
-   "x": 170,
-   "y": 82,
-   "w": 140,
-   "h": 46,
-   "text": "B 类",
-   "font_size": 20,
-   "bg_color": "#11232F",
-   "fg_color": "#FFB454",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "exam_class",
-     "arg": 1
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam",
-   "name": "exam_tab_c",
-   "x": 316,
-   "y": 82,
-   "w": 140,
-   "h": 46,
-   "text": "C 类",
-   "font_size": 20,
-   "bg_color": "#11232F",
-   "fg_color": "#FFB454",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "exam_class",
-     "arg": 2
-    }
-   ],
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "pg_exam",
-   "name": "exam_stats_card",
-   "x": 24,
-   "y": 142,
-   "w": 432,
-   "h": 142,
-   "bg_color": "#11232F",
-   "radius": 20,
-   "border_color": "#294453",
-   "border_width": 1
-  },
-  {
-   "type": "label",
-   "parent_name": "exam_stats_card",
-   "name": "exam_count",
-   "x": 18,
-   "y": 12,
-   "w": 396,
-   "h": 28,
-   "text": "—",
-   "font_size": 16,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "exam_stats_card",
-   "name": "exam_best",
-   "x": 18,
-   "y": 43,
-   "w": 396,
-   "h": 28,
-   "text": "—",
-   "font_size": 16,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "exam_stats_card",
-   "name": "exam_accuracy",
-   "x": 18,
-   "y": 74,
-   "w": 396,
-   "h": 28,
-   "text": "—",
-   "font_size": 16,
-   "fg_color": "#8EA7B5",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "exam_stats_card",
-   "name": "exam_progress",
-   "x": 18,
-   "y": 105,
-   "w": 396,
-   "h": 28,
-   "text": "—",
-   "font_size": 16,
-   "fg_color": "#8EA7B5",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam",
-   "name": "exam_start_seq",
-   "x": 24,
-   "y": 300,
-   "w": 432,
-   "h": 54,
-   "text": "开始顺序练习",
-   "font_size": 22,
-   "bg_color": "#FFB454",
-   "fg_color": "#08131B",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "exam_start",
-     "arg": 0
-    }
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam",
-   "name": "exam_start_random",
-   "x": 24,
-   "y": 360,
-   "w": 432,
-   "h": 48,
-   "text": "随机练习",
-   "font_size": 20,
-   "bg_color": "#51D6C4",
-   "fg_color": "#08131B",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "exam_start",
-     "arg": 1
-    }
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam",
-   "name": "exam_reset",
-   "x": 24,
-   "y": 416,
-   "w": 432,
-   "h": 46,
-   "text": "重置本类进度",
-   "font_size": 18,
-   "bg_color": "#162E3B",
-   "fg_color": "#FF7A6B",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "exam_reset"
-    }
-   ]
-  },
-  {
-   "type": "container",
-   "parent_name": "root",
-   "name": "pg_exam_quiz",
-   "x": 0,
-   "y": 0,
-   "w": 480,
-   "h": 480,
-   "bind": "pg_exam_quiz",
-   "bind_target": "visible",
-   "bg_color": "#08131B",
-   "hidden": true,
-   "dynamic": [
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_back",
-   "x": 16,
-   "y": 14,
-   "w": 70,
-   "h": 42,
-   "text": "< 返回",
-   "font_size": 16,
-   "bg_color": "#162E3B",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "back"
-    }
-   ],
-   "hidden": true
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_title",
-   "x": 20,
-   "y": 12,
-   "w": 280,
-   "h": 42,
-   "text": "A 类练习",
-   "font_size": 28,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_progress",
-   "x": 314,
-   "y": 20,
-   "w": 148,
-   "h": 30,
-   "text": "1 / 683",
-   "font_size": 17,
-   "fg_color": "#8EA7B5",
-   "text_align": "right",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_prompt",
-   "x": 20,
-   "y": 62,
-   "w": 440,
-   "h": 112,
-   "text": "正在载入题目…",
-   "font_size": 20,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "clip",
-   "dynamic": [
-    "text",
-    "visible"
-   ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_feedback",
-   "x": 20,
-   "y": 166,
-   "w": 440,
-   "h": 24,
-   "text": "",
-   "font_size": 15,
-   "fg_color": "#51D6C4",
-   "text_align": "left",
-   "overflow": "ellipsis",
-   "dynamic": [
-    "text",
-    "color",
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_opt0",
-   "x": 16,
-   "y": 196,
-   "w": 448,
-   "h": 45,
-   "text": "A. —",
-   "font_size": 17,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_option",
-     "arg": 0
-    }
-   ],
-   "dynamic": [
-    "text",
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_opt1",
-   "x": 16,
-   "y": 245,
-   "w": 448,
-   "h": 45,
-   "text": "B. —",
-   "font_size": 17,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_option",
-     "arg": 1
-    }
-   ],
-   "dynamic": [
-    "text",
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_opt2",
-   "x": 16,
-   "y": 294,
-   "w": 448,
-   "h": 45,
-   "text": "C. —",
-   "font_size": 17,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_option",
-     "arg": 2
-    }
-   ],
-   "dynamic": [
-    "text",
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_opt3",
-   "x": 16,
-   "y": 343,
-   "w": 448,
-   "h": 45,
-   "text": "D. —",
-   "font_size": 17,
-   "bg_color": "#11232F",
-   "fg_color": "#F2F7F8",
-   "radius": 13,
-   "text_align": "left",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_option",
-     "arg": 3
-    }
-   ],
-   "dynamic": [
-    "text",
-    "x",
-    "y"
-   ]
-  },
-  {
-   "type": "button",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_action",
-   "x": 120,
-   "y": 400,
-   "w": 240,
-   "h": 44,
-   "text": "提交答案",
-   "font_size": 19,
-   "bg_color": "#FFB454",
-   "fg_color": "#08131B",
-   "radius": 13,
-   "text_align": "center",
-   "events": [
-    {
-     "event": "click",
-     "action": "call",
-     "callback": "quiz_action"
-    }
-   ],
-   "dynamic": [
-    "text",
-    "x",
-    "y"
    ]
   },
   {
@@ -8694,25 +8140,6 @@
    "dynamic": [
     "text"
    ]
-  },
-  {
-   "type": "label",
-   "parent_name": "pg_exam_quiz",
-   "name": "quiz_prompt_compact",
-   "x": 20,
-   "y": 62,
-   "w": 440,
-   "h": 148,
-   "text": "",
-   "font_size": 16,
-   "fg_color": "#F2F7F8",
-   "text_align": "left",
-   "overflow": "clip",
-   "dynamic": [
-    "text",
-    "visible"
-   ],
-   "hidden": true
   },
   {
    "type": "button",

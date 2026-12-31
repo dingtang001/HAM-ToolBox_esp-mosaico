@@ -12,9 +12,6 @@ typedef struct app_ham *app_ham_handle_t;
 
 typedef struct {
     uint32_t page;
-    uint32_t exam_answered;
-    uint32_t exam_correct;
-    uint32_t exam_bank;
     esp_gsp_err_t last_error;
 } app_ham_snapshot_t;
 

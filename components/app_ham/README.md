@@ -1,7 +1,7 @@
 # app_ham
 
 Portable GSP UI controller for HAM Toolbox. The single scene provides home/weather
-detail, menu, radio, settings, exam, shortwave, CW, satellite, SSTV, FMO monitor,
+detail, menu, radio, settings, shortwave, CW, satellite, SSTV, FMO monitor,
 server/log subpages and shared keyboards.
 
 The component owns UI state, text/color caches, NVS persistence, page transitions

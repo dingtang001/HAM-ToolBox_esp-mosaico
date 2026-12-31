@@ -16,7 +16,6 @@
 #endif
 #include "bundle_gsp.h"
 #include "fmo_china_map.h"
-#include "ham_exam.h"
 #include "ham_fmo.h"
 #include "ham_morse.h"
 #include "ham_sat.h"
@@ -49,7 +48,6 @@ static const char *TAG = "app_ham";
 #define FMO_POPUP_ADDRESS_FONT_SIZE 28
 #define MENU_SCROLL_BOTTOM (-114)
 #define MENU_SCROLL_STEP 120
-#define EXAM_MAGIC 0x48455831u
 
 #define COLOR_BG 0x08131Bu
 #define COLOR_CARD 0x11232Fu
@@ -64,7 +62,7 @@ static const char *TAG = "app_ham";
 #define COLOR_YELLOW 0xFFD43Bu
 
 enum {
-    PG_HOME = 0, PG_MENU, PG_RADIO, PG_SETTINGS, PG_EXAM, PG_EXAM_QUIZ,
+    PG_HOME = 0, PG_MENU, PG_RADIO, PG_SETTINGS, 
     PG_SHORTWAVE, PG_CW, PG_SAT, PG_SAT_LIST, PG_SAT_DETAIL, PG_SAT_SEARCH,
     PG_SSTV, PG_FMO, PG_KEYBOARD,
     PG_CW_KEYBOARD, PG_SHORTWAVE_DETAIL, PG_FMO_SERVERS, PG_FMO_HOSTS, PG_FMO_LOGS,
@@ -80,7 +78,6 @@ typedef esp_gsp_err_t (*ham_rgb_fn_t)(esp_gsp_handle_t, uint32_t);
 static const ham_vis_fn_t s_page_vis[PG_COUNT] = {
     gsp_ham_toolbox_pg_home_set_visible, gsp_ham_toolbox_pg_menu_set_visible,
     gsp_ham_toolbox_pg_radio_set_visible, gsp_ham_toolbox_pg_settings_set_visible,
-    gsp_ham_toolbox_pg_exam_set_visible, gsp_ham_toolbox_pg_exam_quiz_set_visible,
     gsp_ham_toolbox_pg_shortwave_set_visible, gsp_ham_toolbox_pg_cw_set_visible,
     gsp_ham_toolbox_pg_sat_set_visible, gsp_ham_toolbox_pg_sat_list_set_visible,
     gsp_ham_toolbox_pg_sat_detail_set_visible, gsp_ham_toolbox_pg_sat_search_set_visible,
@@ -96,7 +93,6 @@ static const ham_vis_fn_t s_page_vis[PG_COUNT] = {
 static const gsp_component_key_t s_page_keys[PG_COUNT] = {
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_HOME, GSP_HAM_TOOLBOX_OBJ_KEY_PG_MENU,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_RADIO, GSP_HAM_TOOLBOX_OBJ_KEY_PG_SETTINGS,
-    GSP_HAM_TOOLBOX_OBJ_KEY_PG_EXAM, GSP_HAM_TOOLBOX_OBJ_KEY_PG_EXAM_QUIZ,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SHORTWAVE, GSP_HAM_TOOLBOX_OBJ_KEY_PG_CW,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SAT, GSP_HAM_TOOLBOX_OBJ_KEY_PG_SAT_LIST,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SAT_DETAIL, GSP_HAM_TOOLBOX_OBJ_KEY_PG_SAT_SEARCH,
@@ -110,13 +106,10 @@ static const gsp_component_key_t s_page_keys[PG_COUNT] = {
 };
 
 static const unsigned s_page_ring[] = {
-    PG_HOME, PG_MENU, PG_SETTINGS, PG_EXAM,
+    PG_HOME, PG_MENU, PG_SETTINGS,
     PG_SHORTWAVE, PG_CW, PG_SAT, PG_SSTV, PG_FMO,
 };
 
-typedef struct {
-    uint32_t magic, index[3], total[3], correct[3], best[3];
-} stored_exam_t;
 typedef struct { ham_text_fn_t fn; char value[192]; } text_cache_t;
 typedef struct { ham_rgb_fn_t fn; uint32_t value; } color_cache_t;
 
@@ -161,7 +154,6 @@ struct app_ham {
 
     ham_settings_t settings;
     uint32_t settings_version;
-    stored_exam_t exam_saved;
     uint32_t tracked[TRACKED_MAX];
     unsigned tracked_count, sat_selected, sat_recalc_ticks;
     bool sat_dirty, sat_gp_valid, sat_pos_valid;
@@ -175,13 +167,6 @@ struct app_ham {
     unsigned sat_orbit_trace_count;
     double sat_view_lat, sat_view_lon, sat_view_alt;
 
-    int exam_bank, exam_mode, session_answered, session_correct;
-    unsigned selected_mask;
-    bool answered, answer_correct, question_valid;
-    ham_exam_question_t question;
-    char prompt_wrapped[900], prompt_compact[900], option_wrapped[420], exam_notice[112];
-    unsigned prompt_lines;
-    bool prompt_compact_needed;
 
     unsigned sw_selected, sw_page;
     unsigned fmo_server_page, fmo_log_page;
@@ -361,12 +346,6 @@ static void default_settings(ham_settings_t *settings)
     settings->wpm = 20;
 }
 
-static void default_exam(stored_exam_t *saved)
-{
-    memset(saved, 0, sizeof(*saved));
-    saved->magic = EXAM_MAGIC;
-}
-
 static void default_tracked(struct app_ham *s)
 {
     memset(s->tracked, 0, sizeof(s->tracked));
@@ -405,33 +384,6 @@ static void settings_save(struct app_ham *s)
         const stored_ham_settings_t stored = {.magic = HAM_SETTINGS_MAGIC, .settings = s->settings};
         if (nvs_set_blob(nvs, "settings", &stored, sizeof(stored)) != ESP_OK ||
                 nvs_commit(nvs) != ESP_OK) remember_error(s, ESP_GSP_FAIL);
-        nvs_close(nvs);
-    }
-#endif
-}
-
-static void exam_load(struct app_ham *s)
-{
-    default_exam(&s->exam_saved);
-#ifdef ESP_PLATFORM
-    nvs_handle_t nvs;
-    stored_exam_t stored;
-    size_t length = sizeof(stored);
-    if (nvs_open("ham", NVS_READONLY, &nvs) == ESP_OK) {
-        if (nvs_get_blob(nvs, "exam", &stored, &length) == ESP_OK && stored.magic == EXAM_MAGIC)
-            s->exam_saved = stored;
-        nvs_close(nvs);
-    }
-#endif
-}
-
-static void exam_save(struct app_ham *s)
-{
-#ifdef ESP_PLATFORM
-    nvs_handle_t nvs;
-    if (nvs_open("ham", NVS_READWRITE, &nvs) == ESP_OK) {
-        (void)nvs_set_blob(nvs, "exam", &s->exam_saved, sizeof(s->exam_saved));
-        (void)nvs_commit(nvs);
         nvs_close(nvs);
     }
 #endif
@@ -1372,174 +1324,6 @@ static size_t utf8_cp_len(const char *text)
     if ((c & 0xF0) == 0xE0) return 3;
     if ((c & 0xF8) == 0xF0) return 4;
     return 1;
-}
-
-static unsigned wrap_utf8_ex(const char *input, char *output, size_t capacity,
-                             size_t columns, size_t max_lines, bool *fits)
-{
-    if (fits) *fits = true;
-    if (!output || capacity == 0) return 1;
-    output[0] = '\0';
-    if (!input || !input[0]) return 1;
-    size_t used = 0, column = 0, line = 1;
-    const char *p = input;
-    while (*p) {
-        const size_t bytes = utf8_cp_len(p);
-        if (*p == '\n') {
-            if (line >= max_lines) break;
-            if (used + 1 < capacity) output[used++] = '\n';
-            line++; column = 0; p += bytes; continue;
-        }
-        if (column >= columns) {
-            if (line >= max_lines) break;
-            if (used + 1 < capacity) output[used++] = '\n';
-            line++; column = 0;
-        }
-        if (used + bytes + 4 >= capacity) break;
-        memcpy(output + used, p, bytes);
-        used += bytes; column++; p += bytes;
-    }
-    if (*p && used + 4 < capacity) {
-        memcpy(output + used, "\xE2\x80\xA6", 3);
-        used += 3;
-    }
-    output[used] = '\0';
-    if (fits) *fits = *p == '\0';
-    return (unsigned)line;
-}
-
-static void wrap_utf8(const char *input, char *output, size_t capacity,
-                      size_t columns, size_t max_lines)
-{
-    (void)wrap_utf8_ex(input, output, capacity, columns, max_lines, NULL);
-}
-
-static void refresh_exam(struct app_ham *s)
-{
-    static const char *const classes[] = {"A", "B", "C"};
-    static const ham_text_fn_t tabs[3] = {
-        gsp_ham_toolbox_exam_tab_a_set_text, gsp_ham_toolbox_exam_tab_b_set_text,
-        gsp_ham_toolbox_exam_tab_c_set_text,
-    };
-    char buffer[160];
-    for (int i = 0; i < 3; ++i) {
-        snprintf(buffer, sizeof(buffer), "%s%s 类", i == s->exam_bank ? "[*] " : "", classes[i]);
-        set_text_cached(s, tabs[i], buffer);
-    }
-    const size_t count = ham_exam_count((ham_exam_bank_t)s->exam_bank);
-    snprintf(buffer, sizeof(buffer), "题库：%d 题 · HAM一点通 20250728", (int)count);
-    set_text_cached(s, gsp_ham_toolbox_exam_count_set_text, buffer);
-    snprintf(buffer, sizeof(buffer), "模拟最高分：%u 分（A 30 / B 45 / C 70 合格）",
-             (unsigned)s->exam_saved.best[s->exam_bank]);
-    set_text_cached(s, gsp_ham_toolbox_exam_best_set_text, buffer);
-    const uint32_t total = s->exam_saved.total[s->exam_bank];
-    const uint32_t correct = s->exam_saved.correct[s->exam_bank];
-    snprintf(buffer, sizeof(buffer), "累计练习：%u 题 · 正确率 %.1f%%", (unsigned)total,
-             total ? 100.0 * correct / total : 0.0);
-    set_text_cached(s, gsp_ham_toolbox_exam_accuracy_set_text, buffer);
-    snprintf(buffer, sizeof(buffer), "顺序进度：%u / %d",
-             (unsigned)(s->exam_saved.index[s->exam_bank] % (count ? (uint32_t)count : 1u)),
-             (int)count);
-    set_text_cached(s, gsp_ham_toolbox_exam_progress_set_text, buffer);
-    if (!s->exam_notice[0]) {
-        copy_text(s->exam_notice, sizeof(s->exam_notice), "点击“开始顺序练习”或“随机练习”进入答题");
-    }
-}
-
-static bool load_question(struct app_ham *s)
-{
-    const size_t count = ham_exam_count((ham_exam_bank_t)s->exam_bank);
-    if (count == 0) {
-        s->question_valid = false;
-        copy_text(s->exam_notice, sizeof(s->exam_notice), "题库加载失败，请重新启动");
-        return false;
-    }
-    size_t index = s->exam_saved.index[s->exam_bank] % count;
-    if (s->exam_mode == 1) {
-        index = (s->exam_saved.index[s->exam_bank] * 73u + s->session_answered + 17u) % count;
-    }
-    s->question_valid = ham_exam_get((ham_exam_bank_t)s->exam_bank, index, &s->question);
-    if (!s->question_valid) return false;
-    s->selected_mask = 0;
-    s->answered = false;
-    s->answer_correct = false;
-    bool fits_large = false;
-    s->prompt_lines = wrap_utf8_ex(s->question.prompt, s->prompt_wrapped,
-                                   sizeof(s->prompt_wrapped), 21, 4, &fits_large);
-    s->prompt_compact_needed = !fits_large;
-    if (s->prompt_compact_needed) {
-        s->prompt_lines = wrap_utf8_ex(s->question.prompt, s->prompt_compact,
-                                       sizeof(s->prompt_compact), 27, 7, NULL);
-    }
-    return true;
-}
-
-static void refresh_quiz(struct app_ham *s)
-{
-    static const char *const classes[] = {"A", "B", "C"};
-    static const ham_text_fn_t option_fns[4] = {
-        gsp_ham_toolbox_quiz_opt0_set_text, gsp_ham_toolbox_quiz_opt1_set_text,
-        gsp_ham_toolbox_quiz_opt2_set_text, gsp_ham_toolbox_quiz_opt3_set_text,
-    };
-    static const gsp_component_key_t option_keys[4] = {
-        GSP_HAM_TOOLBOX_OBJ_KEY_QUIZ_OPT0, GSP_HAM_TOOLBOX_OBJ_KEY_QUIZ_OPT1,
-        GSP_HAM_TOOLBOX_OBJ_KEY_QUIZ_OPT2, GSP_HAM_TOOLBOX_OBJ_KEY_QUIZ_OPT3,
-    };
-    char buffer[160];
-    const size_t count = ham_exam_count((ham_exam_bank_t)s->exam_bank);
-    const unsigned index = count ? s->exam_saved.index[s->exam_bank] % count : 0;
-    snprintf(buffer, sizeof(buffer), "%s 类%s练习", classes[s->exam_bank],
-             s->exam_mode ? "随机" : "顺序");
-    set_text_cached(s, gsp_ham_toolbox_quiz_title_set_text, buffer);
-    snprintf(buffer, sizeof(buffer), "%u / %u", index + 1, (unsigned)count);
-    set_text_cached(s, gsp_ham_toolbox_quiz_progress_set_text, buffer);
-    const bool compact = s->question_valid && s->prompt_compact_needed;
-    const unsigned prompt_lines = s->question_valid && s->prompt_lines ? s->prompt_lines : 1;
-    unsigned prompt_height = compact ? prompt_lines * 20U : prompt_lines * 25U;
-    if (prompt_height > (compact ? 140U : 100U)) prompt_height = compact ? 140U : 100U;
-    (void)esp_gsp_component_set_visible(s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_QUIZ_PROMPT, !compact);
-    (void)esp_gsp_component_set_visible(s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_QUIZ_PROMPT_COMPACT, compact);
-    set_text_cached(s, gsp_ham_toolbox_quiz_prompt_set_text,
-                    compact ? "" : (s->question_valid ? s->prompt_wrapped : "题目读取失败"));
-    set_text_cached(s, gsp_ham_toolbox_quiz_prompt_compact_set_text,
-                    compact ? s->prompt_compact : "");
-    if (s->answered) {
-        if (s->answer_correct) {
-            set_text_cached(s, gsp_ham_toolbox_quiz_feedback_set_text, "回答正确！");
-            set_color_cached(s, gsp_ham_toolbox_quiz_feedback_set_color_rgb888, COLOR_TEAL);
-        } else {
-            snprintf(buffer, sizeof(buffer), "回答错误 · 正确答案：%s", s->question.answer);
-            set_text_cached(s, gsp_ham_toolbox_quiz_feedback_set_text, buffer);
-            set_color_cached(s, gsp_ham_toolbox_quiz_feedback_set_color_rgb888, COLOR_RED);
-        }
-        set_text_cached(s, gsp_ham_toolbox_quiz_action_set_text, "下一题");
-    } else {
-        if (strlen(s->question.answer) > 1) {
-            copy_text(buffer, sizeof(buffer), "多选题：选出全部正确项，再点提交");
-        } else {
-            copy_text(buffer, sizeof(buffer), "单选题：选择一项后提交");
-        }
-        set_text_cached(s, gsp_ham_toolbox_quiz_feedback_set_text, buffer);
-        set_color_cached(s, gsp_ham_toolbox_quiz_feedback_set_color_rgb888, COLOR_MUTED);
-        set_text_cached(s, gsp_ham_toolbox_quiz_action_set_text, "提交答案");
-    }
-    for (int i = 0; i < 4; ++i) {
-        char raw[360];
-        snprintf(raw, sizeof(raw), "%s%c. %s",
-                 (s->selected_mask & (1u << i)) ? "> " : "  ", 'A' + i,
-                 s->question_valid ? s->question.options[i] : "");
-        wrap_utf8(raw, s->option_wrapped, sizeof(s->option_wrapped), 26, 2);
-        set_text_cached(s, option_fns[i], s->option_wrapped);
-    }
-    const int feedback_y = 62 + (int)prompt_height + 2;
-    const int options_top = feedback_y + 28;
-    (void)esp_gsp_component_set_position(s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_QUIZ_FEEDBACK, 20, feedback_y);
-    for (int i = 0; i < 4; ++i) {
-        (void)esp_gsp_component_set_position(s->ui, option_keys[i], 16,
-                                             options_top + i * 49);
-    }
-    (void)esp_gsp_component_set_position(s->ui, GSP_HAM_TOOLBOX_OBJ_KEY_QUIZ_ACTION,
-                                         120, options_top + 4 * 49 + 2);
 }
 
 static const ham_rgb_fn_t s_sw_bar_fns[24] = {
@@ -3506,8 +3290,6 @@ static void refresh_page(struct app_ham *s, unsigned page)
     case PG_HOME: refresh_home(s); break;
     case PG_RADIO: refresh_radio(s); break;
     case PG_SETTINGS: refresh_settings(s); break;
-    case PG_EXAM: refresh_exam(s); break;
-    case PG_EXAM_QUIZ: refresh_quiz(s); break;
     case PG_SHORTWAVE: refresh_shortwave(s); break;
     case PG_SHORTWAVE_DETAIL: refresh_shortwave_detail(s); break;
     case PG_CW: refresh_cw(s); break;
@@ -3925,9 +3707,6 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         start_gesture_transition(s, 1);
     } else if (gsp_ham_toolbox_event_is_open_settings(event)) {
         show_page(s, PG_SETTINGS);
-    } else if (gsp_ham_toolbox_event_is_open_exam(event)) {
-        if (!s->exam_notice[0]) copy_text(s->exam_notice, sizeof(s->exam_notice), "选择 A / B / C 类开始练习");
-        show_page(s, PG_EXAM);
     } else if (gsp_ham_toolbox_event_is_open_shortwave(event)) {
         s->sw_page = 0;
         show_page(s, PG_SHORTWAVE);
@@ -3951,7 +3730,6 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         unsigned target = PG_MENU;
         if (s->page == PG_KEYBOARD || s->page == PG_CW_KEYBOARD) target = s->keyboard_origin;
         else if (s->page == PG_WEATHER_DETAIL) target = PG_HOME;
-        else if (s->page == PG_EXAM_QUIZ) target = PG_EXAM;
         else if (s->page == PG_SAT_DETAIL) target = PG_SAT_LIST;
         else if (s->page == PG_SAT_LIST) target = PG_SAT;
         else if (s->page == PG_SAT_SEARCH) {
@@ -4008,59 +3786,6 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         s->settings.timezone_hours -= 1.0f; change_settings(s);
     } else if (gsp_ham_toolbox_event_is_set_tz_up(event)) {
         s->settings.timezone_hours += 1.0f; change_settings(s);
-    } else if (gsp_ham_toolbox_event_is_exam_class(event)) {
-        if (arg < 3) {
-            s->exam_bank = (int)arg;
-            snprintf(s->exam_notice, sizeof(s->exam_notice), "已切换到 %c 类题库", 'A' + s->exam_bank);
-            refresh_exam(s);
-        }
-    } else if (gsp_ham_toolbox_event_is_exam_start(event)) {
-        s->exam_mode = arg ? 1 : 0;
-        s->session_answered = 0;
-        s->session_correct = 0;
-        if (load_question(s)) {
-            copy_text(s->exam_notice, sizeof(s->exam_notice), "");
-            show_page(s, PG_EXAM_QUIZ);
-        } else {
-            refresh_exam(s);
-        }
-    } else if (gsp_ham_toolbox_event_is_exam_reset(event)) {
-        s->exam_saved.index[s->exam_bank] = 0;
-        s->exam_saved.total[s->exam_bank] = 0;
-        s->exam_saved.correct[s->exam_bank] = 0;
-        s->exam_saved.best[s->exam_bank] = 0;
-        exam_save(s);
-        copy_text(s->exam_notice, sizeof(s->exam_notice), "本类进度、正确率与最高分已重置");
-    } else if (gsp_ham_toolbox_event_is_quiz_option(event)) {
-        if (!s->answered && arg < 4) s->selected_mask ^= 1u << arg;
-    } else if (gsp_ham_toolbox_event_is_quiz_action(event)) {
-        if (!s->answered && s->question_valid) {
-            char selected[6];
-            size_t used = 0;
-            for (int i = 0; i < 4; ++i)
-                if (s->selected_mask & (1u << i)) selected[used++] = (char)('A' + i);
-            selected[used] = '\0';
-            s->answer_correct = used > 0 && strcmp(selected, s->question.answer) == 0;
-            s->answered = true;
-            s->session_answered++;
-            s->exam_saved.total[s->exam_bank]++;
-            if (s->answer_correct) {
-                s->session_correct++;
-                s->exam_saved.correct[s->exam_bank]++;
-            }
-            const size_t count = ham_exam_count((ham_exam_bank_t)s->exam_bank);
-            if (count) {
-                const uint32_t index = s->exam_saved.index[s->exam_bank] % (uint32_t)count;
-                s->exam_saved.index[s->exam_bank] = (index + 1) % (uint32_t)count;
-            }
-            const uint32_t percent = s->session_answered
-                ? (uint32_t)llround(100.0 * s->session_correct / s->session_answered) : 0;
-            if (percent > s->exam_saved.best[s->exam_bank]) s->exam_saved.best[s->exam_bank] = percent;
-            exam_save(s);
-        } else if (s->answered) {
-            if (load_question(s)) refresh_quiz(s);
-            else show_page(s, PG_EXAM);
-        }
     } else if (gsp_ham_toolbox_event_is_sw_page(event)) {
         const unsigned pages = 1U + (unsigned)((ham_hf_band_count() + 5) / 6);
         if (arg) s->sw_page = (s->sw_page + 1) % pages;
@@ -4424,8 +4149,6 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
     s->sat_list_page = 0;
     s->sat_dirty = true;
     copy_text(s->cw_text, sizeof(s->cw_text), "CQ CQ DE BH1ABC");
-    copy_text(s->exam_notice, sizeof(s->exam_notice),
-              "HAM一点通题库 20250728 · 1375 题（A 683 / B 1143 / C 1282）");
     settings_load(s);
 #ifdef ESP_PLATFORM
     s->settings_version = app_media_settings_version();
@@ -4437,12 +4160,7 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
     s->service_location_valid = true;
     app_media_radio_set_volume(s->settings.volume);
 #endif
-    exam_load(s);
     tracked_load(s);
-    if (!ham_exam_init()) {
-        copy_text(s->exam_notice, sizeof(s->exam_notice), "题库初始化失败");
-        remember_error(s, ESP_GSP_FAIL);
-    }
 #ifndef ESP_PLATFORM
     host_sim_init(s);
     (void)host_catalog_load();
@@ -4474,8 +4192,8 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
     }
     (void)esp_gsp_set_pointer_observer(ui, on_pointer, s);
 #ifdef ESP_PLATFORM
-    ESP_LOGI(TAG, "HAM Toolbox UI ready: sat catalog=%u, exam A=%u", 
-             (unsigned)svc_sat_count(s), (unsigned)ham_exam_count(HAM_EXAM_A));
+    ESP_LOGI(TAG, "HAM Toolbox UI ready: sat catalog=%u",
+             (unsigned)svc_sat_count(s));
 #endif
     *out_handle = s;
     return ESP_GSP_OK;
@@ -4486,9 +4204,6 @@ esp_gsp_err_t app_ham_read(app_ham_handle_t handle, app_ham_snapshot_t *out_snap
     if (!handle || !out_snapshot) return ESP_GSP_ERR_INVALID_ARG;
     *out_snapshot = (app_ham_snapshot_t){
         .page = handle->page,
-        .exam_answered = handle->exam_saved.total[handle->exam_bank],
-        .exam_correct = handle->exam_saved.correct[handle->exam_bank],
-        .exam_bank = (uint32_t)handle->exam_bank,
         .last_error = handle->last_error,
     };
     return ESP_GSP_OK;
