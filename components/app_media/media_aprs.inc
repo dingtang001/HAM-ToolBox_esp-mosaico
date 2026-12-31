@@ -13,6 +13,9 @@
 #define APRS_REACH_MAGIC 0x41505231u
 #define APRS_REACH_VERSION 2u
 #define APRS_REACH_UPDATE_INTERVAL_SEC (2LL * 60LL * 60LL)
+#define FMO_MAP_API_URL "https://map.srv.ink/v401/api/bootstrap"
+#define FMO_MAP_REFRESH_SEC (30LL * 60LL)
+#define FMO_MAP_RESPONSE_MAX (3u * 1024u * 1024u)
 
 typedef struct {
     uint32_t magic;
@@ -36,11 +39,22 @@ static aprs_reach_entry_t *s_aprs_reach;
 static size_t s_aprs_reach_count;
 static bool s_aprs_reach_loaded;
 static TaskHandle_t s_aprs_is_task_handle;
+static SemaphoreHandle_t s_aprs_reach_write_lock;
+static char *s_fmo_map_json;
+static size_t s_fmo_map_length;
+static time_t s_fmo_map_fetched_unix;
+static time_t s_fmo_map_retry_unix;
+static char s_fmo_map_pending_call[24];
+static volatile bool s_fmo_map_requested;
+static TaskHandle_t s_fmo_map_task_handle;
+static char s_fmo_map_status[128] = "idle";
 
 static const char *const s_aprs_is_hosts[] = {
     "china.aprs2.net",
     "asia.aprs2.net",
     "rotate.aprs2.net",
+    "euro.aprs2.net",
+    "noam.aprs2.net",
 };
 
 static bool aprs_nand_ready(void)
@@ -257,7 +271,7 @@ static void aprs_reach_load(void)
 
 static void aprs_reach_update(const char *callsign, const char *rig,
                               const char *antenna, bool has_position,
-                              double lat, double lon)
+                              double lat, double lon, bool force)
 {
     if (!s_aprs_reach || !callsign || !callsign[0]) return;
     if (has_position &&
@@ -316,17 +330,37 @@ static void aprs_reach_update(const char *callsign, const char *rig,
         accepted = true;
     } else {
         aprs_reach_entry_t *entry = &s_aprs_reach[index];
-        if (rig && rig[0] && !entry->rig[0]) {
+        if (force) {
+            if (rig && rig[0] && strcmp(entry->rig, rig) != 0) {
+                copy_text(entry->rig, sizeof(entry->rig), rig);
+                changed = true;
+            }
+            if (antenna && antenna[0] && strcmp(entry->antenna, antenna) != 0) {
+                copy_text(entry->antenna, sizeof(entry->antenna), antenna);
+                changed = true;
+            }
+            if (has_position &&
+                    (!entry->has_position || entry->lat_e6 != lat_e6 ||
+                     entry->lon_e6 != lon_e6)) {
+                entry->has_position = 1;
+                entry->lat_e6 = lat_e6;
+                entry->lon_e6 = lon_e6;
+                changed = true;
+            }
+            entry->updated_unix = now;
+            accepted = true;
+        }
+        if (!force && rig && rig[0] && !entry->rig[0]) {
             copy_text(entry->rig, sizeof(entry->rig), rig);
             changed = true;
             accepted = true;
         }
-        if (antenna && antenna[0] && !entry->antenna[0]) {
+        if (!force && antenna && antenna[0] && !entry->antenna[0]) {
             copy_text(entry->antenna, sizeof(entry->antenna), antenna);
             changed = true;
             accepted = true;
         }
-        if (has_position && !entry->has_position) {
+        if (!force && has_position && !entry->has_position) {
             entry->has_position = 1;
             entry->lat_e6 = lat_e6;
             entry->lon_e6 = lon_e6;
@@ -370,7 +404,11 @@ static void aprs_reach_update(const char *callsign, const char *rig,
     }
     unlock_media();
     if (snapshot) {
+        if (s_aprs_reach_write_lock)
+            xSemaphoreTake(s_aprs_reach_write_lock, portMAX_DELAY);
         (void)aprs_reach_write_file(snapshot, count);
+        if (s_aprs_reach_write_lock)
+            xSemaphoreGive(s_aprs_reach_write_lock);
         heap_caps_free(snapshot);
     }
     if (changed) {
@@ -438,7 +476,7 @@ static void aprs_handle_line(const char *line)
                                    rig, sizeof(rig), antenna, sizeof(antenna),
                                    &has_position, &lat, &lon))
         return;
-    aprs_reach_update(callsign, rig, antenna, has_position, lat, lon);
+    aprs_reach_update(callsign, rig, antenna, has_position, lat, lon, false);
 }
 
 static void aprs_is_session(int fd, const char *owner)
@@ -521,11 +559,361 @@ static void aprs_is_task(void *arg)
     }
 }
 
+typedef struct {
+    char callsign[24];
+    char rig[48];
+    char antenna[48];
+    bool has_position;
+    double lat;
+    double lon;
+    int64_t last_seen_ms;
+    bool exact_match;
+    bool valid;
+} fmo_map_match_t;
+
+static void fmo_map_status_snapshot(char *out, size_t capacity)
+{
+    if (!out || capacity == 0) return;
+    lock_media();
+    copy_text(out, capacity, s_fmo_map_status);
+    unlock_media();
+}
+
+static void fmo_map_status_set(const char *text)
+{
+    lock_media();
+    copy_text(s_fmo_map_status, sizeof(s_fmo_map_status), text ? text : "");
+    unlock_media();
+}
+
+static const char *fmo_map_json_string(const cJSON *object, const char *key)
+{
+    if (!object || !key) return NULL;
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, key);
+    return cJSON_IsString(item) && item->valuestring ? item->valuestring : NULL;
+}
+
+static const char *fmo_map_object_start(const char *json, const char *hit)
+{
+    if (!json || !hit || hit < json) return NULL;
+    const char *limit = hit - json > 4096 ? hit - 4096 : json;
+    for (const char *p = hit; p >= limit; --p) {
+        if (strncmp(p, "{\"id\":", 6) == 0) return p;
+        if (p == json) break;
+    }
+    return NULL;
+}
+
+static size_t fmo_map_object_length(const char *start, size_t available)
+{
+    if (!start || available == 0 || start[0] != '{') return 0;
+    int depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (size_t i = 0; i < available; ++i) {
+        const char ch = start[i];
+        if (in_string) {
+            if (escaped) escaped = false;
+            else if (ch == '\\') escaped = true;
+            else if (ch == '"') in_string = false;
+            continue;
+        }
+        if (ch == '"') {
+            in_string = true;
+        } else if (ch == '{') {
+            depth++;
+        } else if (ch == '}') {
+            depth--;
+            if (depth == 0) return i + 1;
+        }
+    }
+    return 0;
+}
+
+static bool fmo_map_match_better(const fmo_map_match_t *candidate,
+                                 const fmo_map_match_t *current)
+{
+    if (!current || !current->valid) return true;
+    if (candidate->exact_match != current->exact_match)
+        return candidate->exact_match;
+    if (candidate->last_seen_ms != current->last_seen_ms)
+        return candidate->last_seen_ms > current->last_seen_ms;
+    const unsigned candidate_score =
+        (candidate->rig[0] ? 4U : 0U) + (candidate->antenna[0] ? 4U : 0U) +
+        (candidate->has_position ? 2U : 0U);
+    const unsigned current_score =
+        (current->rig[0] ? 4U : 0U) + (current->antenna[0] ? 4U : 0U) +
+        (current->has_position ? 2U : 0U);
+    return candidate_score > current_score;
+}
+
+static bool fmo_map_lookup_snapshot(const char *json, size_t length,
+                                    const char *lookup, fmo_map_match_t *out)
+{
+    if (!json || !lookup || !out || length == 0) return false;
+    char normalized[24] = {0};
+    aprs_normalize_callsign(lookup, normalized, sizeof(normalized));
+    if (!normalized[0]) return false;
+    char base[24] = {0};
+    copy_text(base, sizeof(base), normalized);
+    char *dash = strchr(base, '-');
+    if (dash) *dash = '\0';
+    if (!base[0]) return false;
+    char needle[48];
+    snprintf(needle, sizeof(needle), "\"callsign\":\"%s\"", base);
+
+    fmo_map_match_t best = {0};
+    const char *cursor = json;
+    const char *end_json = json + length;
+    while (cursor < end_json) {
+        const char *hit = strstr(cursor, needle);
+        if (!hit || hit >= end_json) break;
+        const char *object = fmo_map_object_start(json, hit);
+        if (!object) {
+            cursor = hit + strlen(needle);
+            continue;
+        }
+        const size_t available = (size_t)(end_json - object);
+        const size_t object_length = fmo_map_object_length(object, available);
+        if (object_length == 0) {
+            cursor = hit + strlen(needle);
+            continue;
+        }
+        cJSON *root = cJSON_ParseWithLength(object, object_length);
+        if (cJSON_IsObject(root)) {
+            const char *id = fmo_map_json_string(root, "id");
+            const char *callsign = fmo_map_json_string(root, "callsign");
+            if (!id) id = callsign;
+            if (id && callsign && aprs_callsign_base_equal(id, normalized)) {
+                fmo_map_match_t candidate = {0};
+                copy_text(candidate.callsign, sizeof(candidate.callsign),
+                          id ? id : callsign);
+                candidate.valid = true;
+                candidate.exact_match = aprs_callsign_equal_ci(id, normalized);
+                const cJSON *last_seen =
+                    cJSON_GetObjectItemCaseSensitive(root, "lastSeen");
+                if (cJSON_IsNumber(last_seen))
+                    candidate.last_seen_ms = (int64_t)last_seen->valuedouble;
+
+                const cJSON *client =
+                    cJSON_GetObjectItemCaseSensitive(root, "client");
+                const char *rig = fmo_map_json_string(client, "rig");
+                const char *antenna = fmo_map_json_string(client, "antenna");
+                const cJSON *server =
+                    cJSON_GetObjectItemCaseSensitive(root, "server");
+                const char *raw_aprs = fmo_map_json_string(server, "rawAprs");
+                bool raw_position = false;
+                double raw_lat = 0.0, raw_lon = 0.0;
+                if (raw_aprs) {
+                    char aprs_call[24] = {0};
+                    char aprs_rig[48] = {0};
+                    char aprs_antenna[48] = {0};
+                    if (ham_fmo_parse_aprs_beacon(raw_aprs, aprs_call,
+                                                  sizeof(aprs_call), aprs_rig,
+                                                  sizeof(aprs_rig), aprs_antenna,
+                                                  sizeof(aprs_antenna),
+                                                  &raw_position, &raw_lat,
+                                                  &raw_lon)) {
+                        if ((!rig || !rig[0]) && aprs_rig[0]) rig = aprs_rig;
+                        if ((!antenna || !antenna[0]) && aprs_antenna[0])
+                            antenna = aprs_antenna;
+                    }
+                }
+                if (rig && rig[0])
+                    copy_text(candidate.rig, sizeof(candidate.rig), rig);
+                if (antenna && antenna[0])
+                    copy_text(candidate.antenna, sizeof(candidate.antenna), antenna);
+
+                const cJSON *lat_item =
+                    cJSON_GetObjectItemCaseSensitive(root, "lat");
+                const cJSON *lon_item =
+                    cJSON_GetObjectItemCaseSensitive(root, "lng");
+                if (!cJSON_IsNumber(lon_item))
+                    lon_item = cJSON_GetObjectItemCaseSensitive(root, "lon");
+                if (cJSON_IsNumber(lat_item) && cJSON_IsNumber(lon_item) &&
+                        lat_item->valuedouble >= -90.0 &&
+                        lat_item->valuedouble <= 90.0 &&
+                        lon_item->valuedouble >= -180.0 &&
+                        lon_item->valuedouble <= 180.0) {
+                    candidate.lat = lat_item->valuedouble;
+                    candidate.lon = lon_item->valuedouble;
+                    candidate.has_position = true;
+                } else if (raw_position) {
+                    candidate.lat = raw_lat;
+                    candidate.lon = raw_lon;
+                    candidate.has_position = true;
+                }
+                if (fmo_map_match_better(&candidate, &best)) best = candidate;
+            }
+        }
+        cJSON_Delete(root);
+        cursor = object + object_length;
+    }
+    if (!best.valid) return false;
+    *out = best;
+    return true;
+}
+
+static char *fmo_map_download(size_t *out_length)
+{
+    char *response = heap_caps_calloc(1, FMO_MAP_RESPONSE_MAX,
+                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!response) response = calloc(1, FMO_MAP_RESPONSE_MAX);
+    if (!response) return NULL;
+    http_body_t body = {
+        .body = response,
+        .capacity = FMO_MAP_RESPONSE_MAX,
+        .length = 0,
+        .overflow = false,
+    };
+    esp_http_client_config_t config = {
+        .url = FMO_MAP_API_URL,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 30000,
+        .buffer_size = 4096,
+        .buffer_size_tx = 1024,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .event_handler = weather_http_event,
+        .user_data = &body,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (!client) {
+        free(response);
+        return NULL;
+    }
+    const esp_err_t err = esp_http_client_perform(client);
+    const int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+    if (err != ESP_OK || status != 200 || body.overflow || body.length < 128) {
+        ESP_LOGW(TAG, "FMO map request failed: %s status=%d bytes=%u overflow=%d",
+                 esp_err_to_name(err), status, (unsigned)body.length,
+                 body.overflow ? 1 : 0);
+        char map_status[128];
+        snprintf(map_status, sizeof(map_status),
+                 "failed err=%s http=%d bytes=%u overflow=%d",
+                 esp_err_to_name(err), status, (unsigned)body.length,
+                 body.overflow ? 1 : 0);
+        fmo_map_status_set(map_status);
+        free(response);
+        return NULL;
+    }
+    char *shrunk = heap_caps_realloc(
+        response, body.length + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (shrunk) response = shrunk;
+    if (out_length) *out_length = body.length;
+    return response;
+}
+
+static void fmo_map_request_complete(const char *callsign)
+{
+    lock_media();
+    if (callsign && strcmp(s_fmo_map_pending_call, callsign) == 0)
+        s_fmo_map_requested = false;
+    unlock_media();
+}
+
+static void fmo_map_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        bool connected = false;
+        bool requested = false;
+        char lookup[24] = {0};
+        lock_media();
+        connected = s_media.network.connected;
+        requested = s_fmo_map_requested;
+        copy_text(lookup, sizeof(lookup), s_fmo_map_pending_call);
+        unlock_media();
+        if (!connected) continue;
+
+        const time_t now = time(NULL);
+        const bool refresh_for_call = requested && s_fmo_map_json &&
+            now - s_fmo_map_fetched_unix >= FMO_MAP_REFRESH_SEC;
+        if ((!s_fmo_map_json || refresh_for_call) &&
+                now >= s_fmo_map_retry_unix) {
+            fmo_map_status_set("fetching snapshot");
+            size_t length = 0;
+            char *snapshot = fmo_map_download(&length);
+            if (!snapshot) {
+                s_fmo_map_retry_unix = now + 60;
+                continue;
+            }
+            free(s_fmo_map_json);
+            s_fmo_map_json = snapshot;
+            s_fmo_map_length = length;
+            s_fmo_map_fetched_unix = now;
+            char map_status[128];
+            snprintf(map_status, sizeof(map_status), "loaded %u bytes",
+                     (unsigned)length);
+            fmo_map_status_set(map_status);
+            ESP_LOGI(TAG, "FMO map snapshot loaded: %u bytes",
+                     (unsigned)length);
+        }
+        if (!requested || !lookup[0] || !s_fmo_map_json) continue;
+
+        fmo_map_match_t match = {0};
+        if (fmo_map_lookup_snapshot(s_fmo_map_json, s_fmo_map_length,
+                                    lookup, &match)) {
+            ESP_LOGI(TAG, "FMO map match %s: %s RIG=%s ANT=%s",
+                     lookup, match.callsign, match.rig, match.antenna);
+            aprs_reach_update(match.callsign, match.rig, match.antenna,
+                              match.has_position, match.lat, match.lon, true);
+            lock_media();
+            if (s_media.fmo.view.speaking &&
+                    aprs_callsign_base_equal(s_media.fmo.view.current_callsign,
+                                             lookup)) {
+                aprs_reach_apply_to_view_locked(&s_media.fmo.view, true);
+            }
+            unlock_media();
+            char map_status[128];
+            snprintf(map_status, sizeof(map_status),
+                     "matched %.23s RIG=%.31s ANT=%.31s",
+                     match.callsign, match.rig, match.antenna);
+            fmo_map_status_set(map_status);
+        } else {
+            char map_status[128];
+            snprintf(map_status, sizeof(map_status), "no presence for %s", lookup);
+            fmo_map_status_set(map_status);
+            ESP_LOGI(TAG, "FMO map has no presence for %s", lookup);
+        }
+        fmo_map_request_complete(lookup);
+    }
+}
+
+static void aprs_map_request_current_locked(void)
+{
+    if (!s_media.fmo.view.speaking ||
+            !s_media.fmo.view.current_callsign[0]) return;
+    copy_text(s_fmo_map_pending_call, sizeof(s_fmo_map_pending_call),
+              s_media.fmo.view.current_callsign);
+    s_fmo_map_requested = true;
+}
+
+static bool fmo_map_start(void)
+{
+    if (s_fmo_map_task_handle) return true;
+    BaseType_t created = xTaskCreateWithCaps(
+        fmo_map_task, "fmo_map", 8192, NULL, 2, &s_fmo_map_task_handle,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (created != pdPASS)
+        created = xTaskCreate(fmo_map_task, "fmo_map", 6144, NULL, 2,
+                              &s_fmo_map_task_handle);
+    if (created != pdPASS) {
+        ESP_LOGW(TAG, "FMO map task allocation failed");
+        s_fmo_map_task_handle = NULL;
+        return false;
+    }
+    return true;
+}
+
 static bool aprs_reach_start(void)
 {
     if (s_aprs_is_task_handle) return true;
     aprs_reach_load();
     if (!s_aprs_reach) return false;
+    if (!s_aprs_reach_write_lock)
+        s_aprs_reach_write_lock = xSemaphoreCreateMutex();
     if (xTaskCreate(aprs_is_task, "aprs_is", 8192, NULL, 2,
                     &s_aprs_is_task_handle) != pdPASS) {
         ESP_LOGW(TAG, "APRS-IS task allocation failed");

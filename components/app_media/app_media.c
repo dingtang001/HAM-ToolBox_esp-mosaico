@@ -36,6 +36,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
 #include "ham_fmo.h"
 #include "ham_morse.h"
 #include "ham_sat.h"
@@ -571,6 +572,7 @@ typedef struct {
     char *body;
     size_t capacity;
     size_t length;
+    bool overflow;
 } http_body_t;
 
 static esp_err_t weather_http_event(esp_http_client_event_t *event)
@@ -582,6 +584,7 @@ static esp_err_t weather_http_event(esp_http_client_event_t *event)
     if (event->event_id == HTTP_EVENT_ON_DATA && event->data && event->data_len > 0) {
         size_t room = body->capacity - 1 - body->length;
         size_t take = (size_t)event->data_len < room ? (size_t)event->data_len : room;
+        if (take < (size_t)event->data_len) body->overflow = true;
         memcpy(body->body + body->length, event->data, take);
         body->length += take;
         body->body[body->length] = '\0';
@@ -1673,6 +1676,7 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     (void)fmo_store_start();
     geo_cache_init();
     (void)aprs_reach_start();
+    (void)fmo_map_start();
     (void)load_sat_catalog();
     s_media.active = true;
     if (xTaskCreate(media_worker, "media_worker", 8192, NULL, 4, &s_media.worker) != pdPASS) {

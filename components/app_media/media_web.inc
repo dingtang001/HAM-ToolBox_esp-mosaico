@@ -390,9 +390,11 @@ static esp_err_t web_status_handler(httpd_req_t *req)
     app_media_network_t network;
     app_media_weather_t weather;
     app_media_ephemeris_t ephem;
+    char fmo_map_status[128] = {0};
     app_media_network_get(&network);
     app_media_weather_get(&weather);
     app_media_ephemeris_get(&ephem);
+    fmo_map_status_snapshot(fmo_map_status, sizeof(fmo_map_status));
     app_media_fmo_t *fmo = web_fmo_snapshot_alloc();
     if (!fmo) return web_send_error(req, "500 Internal Server Error", "out of memory");
     ham_settings_t settings;
@@ -429,6 +431,7 @@ static esp_err_t web_status_handler(httpd_req_t *req)
     cJSON_AddStringToObject(root, "radio_url", settings.custom_url);
     cJSON_AddStringToObject(root, "fmo_host", fmo->host);
     cJSON_AddStringToObject(root, "fmo_status", fmo->status);
+    cJSON_AddStringToObject(root, "fmo_map_status", fmo_map_status);
     free(fmo);
     return web_send_json(req, root);
 }
