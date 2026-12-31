@@ -6862,24 +6862,73 @@
    "font_charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/"
   },
   {
+   "type": "container",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_source_box_fmo",
+   "x": 288,
+   "y": 146,
+   "w": 170,
+   "h": 40,
+   "bg_color": "#00000000",
+   "border_color": "#FFD43B",
+   "border_width": 2,
+   "radius": 10,
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_source_box_software",
+   "x": 288,
+   "y": 146,
+   "w": 170,
+   "h": 40,
+   "bg_color": "#00000000",
+   "border_color": "#F2F7F8",
+   "border_width": 2,
+   "radius": 10,
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "fmo_popup",
+   "name": "fmo_popup_source_box_ai",
+   "x": 288,
+   "y": 146,
+   "w": 170,
+   "h": 40,
+   "bg_color": "#00000000",
+   "border_color": "#66B8FF",
+   "border_width": 2,
+   "radius": 10,
+   "hidden": true,
+   "dynamic": [
+    "visible"
+   ]
+  },
+  {
    "type": "label",
    "parent_name": "fmo_popup",
    "name": "fmo_popup_source_text",
-   "x": 306,
+   "x": 288,
    "y": 146,
-   "w": 152,
+   "w": 170,
    "h": 40,
    "text": " ",
    "font_size": 24,
-   "fg_color": "#FFB454",
-   "text_align": "right",
+   "fg_color": "#FFD43B",
+   "text_align": "center",
    "overflow": "clip",
-   "bg_color": "#173545",
-   "radius": 8,
    "hidden": true,
    "dynamic": [
     "text",
-     "color",
+    "color",
     "visible"
    ]
   },

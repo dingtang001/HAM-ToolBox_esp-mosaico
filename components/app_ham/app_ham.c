@@ -2685,6 +2685,12 @@ static void refresh_fmo(struct app_ham *s)
         }
         fmo_update_popup_address(s, popup_address);
         const bool popup_source_known = ai_passport || fmo_device || software;
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_SOURCE_BOX_FMO,
+                        fmo_device);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_SOURCE_BOX_SOFTWARE,
+                        software);
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_SOURCE_BOX_AI,
+                        ai_passport);
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_SOURCE_TEXT,
                         popup_source_known);
         if (popup_source_known) {
@@ -2693,7 +2699,7 @@ static void refresh_fmo(struct app_ham *s)
                             (fmo_device ? "FMO" : "软件"));
             set_color_cached(s, gsp_ham_toolbox_fmo_popup_source_text_set_color_rgb888,
                              ai_passport ? COLOR_BLUE :
-                             (fmo_device ? COLOR_AMBER : COLOR_TEXT));
+                             (fmo_device ? COLOR_YELLOW : COLOR_TEXT));
         }
         const bool show_device = fmo.view.device[0] != '\0';
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_DEVICE,
