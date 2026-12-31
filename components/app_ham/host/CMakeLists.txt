@@ -22,6 +22,7 @@ add_subdirectory("${ESP_GSP_COMPONENT_DIR}/tools/sim_bridge" sim_bridge)
 gsp_add_backend(ham_backend
     SOURCES ../app_ham.c ../fmo_china_map.c platform_pc.c
         ../../app_core/ham_morse.c ../../app_core/ham_sat.c ../../app_core/ham_sat_catalog.c
+        ../../app_core/ham_sat_event.c
         ../../app_core/ham_shortwave.c
         ../../app_core/ham_util.c ../../app_core/ham_tle_data.c ../../app_core/ham_fmo.c
         ../../app_core/sstv_decoder.c ../../app_core/sstv_encoder.c

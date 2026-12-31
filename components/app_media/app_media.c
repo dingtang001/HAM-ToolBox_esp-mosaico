@@ -62,6 +62,8 @@ static const char *TAG = "app_media";
 #define MIC_CHUNK_SAMPLES 512
 #define WEATHER_REFRESH_MS (15 * 60 * 1000)
 #define SPACE_WEATHER_REFRESH_MS (30 * 60 * 1000)
+#define SSTV_EVENT_REFRESH_MS (6 * 60 * 60 * 1000)
+#define SSTV_EVENT_RETRY_MS (30 * 60 * 1000)
 #define ADDRESS_RETRY_US 60000000LL
 #define ADDRESS_REFRESH_SEC (24 * 60 * 60)
 #define ADDRESS_RESPONSE_MAX 8192
@@ -75,6 +77,7 @@ static const char *TAG = "app_media";
 #define NET_FMO_BIT BIT3
 #define NET_FMO_ADDRESS_BIT BIT4
 #define NET_SPACE_WEATHER_BIT BIT5
+#define NET_SSTV_EVENT_BIT BIT6
 
 typedef enum {
     MEDIA_CMD_RADIO_START = 1,
@@ -172,6 +175,12 @@ typedef struct {
     bool ephem_refreshing;
     char ephem_date[16];
     char ephem_message[64];
+    ham_sat_event_t sstv_events[HAM_SAT_EVENT_MAX];
+    size_t sstv_event_count;
+    int64_t sstv_events_requested_us;
+    int64_t sstv_events_updated_us;
+    bool sstv_events_refreshing;
+    bool sstv_events_attempted;
     bool wifi_started;
     bool web_started;
     httpd_handle_t web_server;
@@ -1047,7 +1056,7 @@ static void network_worker(void *arg)
         const EventBits_t bits = xEventGroupWaitBits(
             s_media.events,
             NET_ONLINE_BIT | NET_WEATHER_BIT | NET_EPHEM_BIT | NET_FMO_BIT |
-                NET_FMO_ADDRESS_BIT | NET_SPACE_WEATHER_BIT,
+                NET_FMO_ADDRESS_BIT | NET_SPACE_WEATHER_BIT | NET_SSTV_EVENT_BIT,
             pdTRUE, pdFALSE, pdMS_TO_TICKS(1000));
         if (!s_media.network.configured) {
             continue;
@@ -1077,12 +1086,24 @@ static void network_worker(void *arg)
         fmo_periodic_sync();
         const int today = (int)(now / 86400);
         bool ephem_due;
+        bool sstv_events_due;
         bool weather_due;
         bool space_weather_due;
         bool address_due;
         bool fmo_address_due;
         lock_media();
         ephem_due = (bits & NET_EPHEM_BIT) || s_media.ephem_last_day != today;
+        const int64_t sstv_events_elapsed_us =
+            esp_timer_get_time() - s_media.sstv_events_requested_us;
+        const int64_t sstv_events_age_us =
+            esp_timer_get_time() - s_media.sstv_events_updated_us;
+        sstv_events_due = (bits & NET_SSTV_EVENT_BIT) ||
+                          !s_media.sstv_events_attempted ||
+                          (s_media.sstv_events_updated_us == 0
+                               ? sstv_events_elapsed_us >
+                                     (int64_t)SSTV_EVENT_RETRY_MS * 1000
+                               : sstv_events_age_us >
+                                     (int64_t)SSTV_EVENT_REFRESH_MS * 1000);
         const int64_t elapsed_us = esp_timer_get_time() - s_media.weather_requested_us;
         const int64_t space_elapsed_us =
             esp_timer_get_time() - s_media.space_weather_requested_us;
@@ -1115,6 +1136,9 @@ static void network_worker(void *arg)
                           (s_media.fmo.remote_address_requested_us == 0 ||
                            fmo_address_elapsed_us > ADDRESS_RETRY_US);
         unlock_media();
+        if (sstv_events_due) {
+            sat_events_refresh_now();
+        }
         if (ephem_due) {
             ephemeris_refresh_now();
         }
@@ -1804,6 +1828,7 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     (void)aprs_reach_start();
     (void)fmo_map_start();
     (void)load_sat_catalog();
+    sat_events_load();
     s_media.active = true;
     if (xTaskCreate(media_worker, "media_worker", 8192, NULL, 4, &s_media.worker) != pdPASS) {
         s_media.active = false;

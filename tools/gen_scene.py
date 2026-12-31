@@ -274,7 +274,7 @@ label("pg_sat", "sat_footer", 24, 424, 432, 40,
 page("pg_sat_search")
 header("pg_sat_search", "卫星检索")
 label("pg_sat_search", "sat_search_summary", 24, 78, 432, 24,
-      "按名称或 NORAD 编号检索全部 active 卫星", 13, MUTED, "left", True)
+      "按名称或 NORAD 编号检索业余通信卫星", 13, MUTED, "left", True)
 button("pg_sat_search", "sat_search_edit", 20, 106, 440, 48,
        "输入名称或编号…", "sat_search_edit", size=16, bg=CARD, fg=AMBER, dynamic=True, align="left")
 for idx in range(5):

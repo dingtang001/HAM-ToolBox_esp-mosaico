@@ -25,7 +25,7 @@ typedef struct {
     char name[28];
 } ham_sat_gp_t;
 
-/** Bind a compact HSAT v1 catalog blob; the buffer must remain valid. */
+/** Bind a compact HSAT v2 curated-amateur catalog; the buffer must remain valid. */
 bool ham_sat_catalog_bind(const void *blob, size_t size);
 size_t ham_sat_catalog_count(void);
 bool ham_sat_catalog_at(size_t index, ham_sat_gp_t *out);

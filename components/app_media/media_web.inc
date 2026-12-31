@@ -200,6 +200,13 @@ static void web_tracked_load(uint32_t ids[HAM_SAT_TRACKED_MAX], unsigned *count)
         }
         if (!duplicate) ids[written++] = id;
     }
+    if (app_media_sat_count() > 0) {
+        unsigned valid = 0;
+        for (unsigned i = 0; i < written; ++i) {
+            if (app_media_sat_find(ids[i], NULL)) ids[valid++] = ids[i];
+        }
+        written = valid;
+    }
     *count = written;
 }
 
@@ -222,7 +229,7 @@ static esp_err_t web_tracked_store(const uint32_t ids[HAM_SAT_TRACKED_MAX],
 }
 
 static cJSON *web_tracked_json(const uint32_t ids[HAM_SAT_TRACKED_MAX],
-                               unsigned count)
+                               unsigned count, bool auto_tracked)
 {
     cJSON *array = cJSON_CreateArray();
     if (!array) return NULL;
@@ -236,6 +243,7 @@ static cJSON *web_tracked_json(const uint32_t ids[HAM_SAT_TRACKED_MAX],
         }
         cJSON_AddNumberToObject(item, "norad", (double)ids[i]);
         cJSON_AddStringToObject(item, "name", found ? info.name : "未知卫星");
+        if (auto_tracked) cJSON_AddBoolToObject(item, "auto", true);
         cJSON_AddItemToArray(array, item);
     }
     return array;
@@ -277,23 +285,42 @@ static esp_err_t web_satellites_get_handler(httpd_req_t *req)
     uint32_t tracked[HAM_SAT_TRACKED_MAX] = {0};
     unsigned tracked_count = 0;
     web_tracked_load(tracked, &tracked_count);
+    uint32_t auto_ids[HAM_SAT_TRACKED_MAX] = {0};
+    const size_t auto_count = app_media_sat_auto_tracked(
+        auto_ids, HAM_SAT_TRACKED_MAX);
+    unsigned effective_count = tracked_count;
+    for (size_t i = 0; i < auto_count; ++i) {
+        bool duplicate = false;
+        for (unsigned j = 0; j < tracked_count; ++j) {
+            if (tracked[j] == auto_ids[i]) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate && effective_count < HAM_SAT_TRACKED_MAX) effective_count++;
+    }
 
     cJSON *root = cJSON_CreateObject();
-    cJSON *tracked_array = web_tracked_json(tracked, tracked_count);
+    cJSON *tracked_array = web_tracked_json(tracked, tracked_count, false);
+    cJSON *auto_array = web_tracked_json(auto_ids, (unsigned)auto_count, true);
     cJSON *result_array = cJSON_CreateArray();
-    if (!root || !tracked_array || !result_array) {
+    if (!root || !tracked_array || !auto_array || !result_array) {
         cJSON_Delete(root);
         cJSON_Delete(tracked_array);
+        cJSON_Delete(auto_array);
         cJSON_Delete(result_array);
         return web_send_error(req, "500 Internal Server Error", "out of memory");
     }
     cJSON_AddNumberToObject(root, "catalog_count", (double)app_media_sat_count());
-    cJSON_AddNumberToObject(root, "tracked_count", tracked_count);
+    cJSON_AddNumberToObject(root, "tracked_count", effective_count);
+    cJSON_AddNumberToObject(root, "manual_tracked_count", tracked_count);
+    cJSON_AddNumberToObject(root, "auto_tracked_count", (double)auto_count);
     cJSON_AddNumberToObject(root, "tracked_max", HAM_SAT_TRACKED_MAX);
     cJSON_AddNumberToObject(root, "total", (double)total);
     cJSON_AddNumberToObject(root, "offset", (double)offset);
     cJSON_AddStringToObject(root, "query", search);
     cJSON_AddItemToObject(root, "tracked", tracked_array);
+    cJSON_AddItemToObject(root, "auto_tracked", auto_array);
     for (size_t i = 0; i < count; ++i) {
         cJSON *item = cJSON_CreateObject();
         if (!item) {
@@ -363,7 +390,7 @@ static esp_err_t web_satellites_post_handler(httpd_req_t *req)
     atomic_fetch_add(&s_media.settings_version, 1);
 
     cJSON *reply = cJSON_CreateObject();
-    cJSON *tracked_array = web_tracked_json(ids, count);
+    cJSON *tracked_array = web_tracked_json(ids, count, false);
     if (!reply || !tracked_array) {
         cJSON_Delete(reply);
         cJSON_Delete(tracked_array);
@@ -390,10 +417,12 @@ static esp_err_t web_status_handler(httpd_req_t *req)
     app_media_network_t network;
     app_media_weather_t weather;
     app_media_ephemeris_t ephem;
+    app_media_sstv_schedule_t sstv_schedule;
     char fmo_map_status[128] = {0};
     app_media_network_get(&network);
     app_media_weather_get(&weather);
     app_media_ephemeris_get(&ephem);
+    app_media_sstv_schedule_get(&sstv_schedule);
     fmo_map_status_snapshot(fmo_map_status, sizeof(fmo_map_status));
     app_media_fmo_t *fmo = web_fmo_snapshot_alloc();
     if (!fmo) return web_send_error(req, "500 Internal Server Error", "out of memory");
@@ -418,6 +447,16 @@ static esp_err_t web_status_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "sat_count", (double)app_media_sat_count());
     cJSON_AddStringToObject(root, "ephemeris_date", ephem.date);
     cJSON_AddStringToObject(root, "ephemeris_message", ephem.message);
+    cJSON_AddNumberToObject(root, "sstv_event_count",
+                            (double)sstv_schedule.event_count);
+    cJSON_AddNumberToObject(root, "sstv_auto_count",
+                            (double)sstv_schedule.auto_count);
+    cJSON_AddBoolToObject(root, "sstv_schedule_refreshing",
+                          sstv_schedule.refreshing);
+    cJSON_AddBoolToObject(root, "sstv_schedule_attempted",
+                          sstv_schedule.attempted);
+    cJSON_AddBoolToObject(root, "sstv_schedule_updated",
+                          sstv_schedule.updated);
     cJSON_AddBoolToObject(root, "weather_valid", weather.valid);
     cJSON_AddNumberToObject(root, "temperature_c", weather.valid ? weather.temperature_c : 0.0);
     cJSON_AddStringToObject(root, "weather_condition", weather.valid ? weather.condition : "");

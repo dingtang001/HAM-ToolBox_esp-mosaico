@@ -155,7 +155,8 @@ struct app_ham {
     ham_settings_t settings;
     uint32_t settings_version;
     uint32_t tracked[TRACKED_MAX];
-    unsigned tracked_count, sat_selected, sat_recalc_ticks;
+    uint32_t tracked_effective[TRACKED_MAX];
+    unsigned tracked_count, tracked_effective_count, sat_selected, sat_recalc_ticks;
     bool sat_dirty, sat_gp_valid, sat_pos_valid;
     ham_sat_gp_t sat_gp;
     ham_sat_position_t sat_pos;
@@ -346,10 +347,47 @@ static void default_settings(ham_settings_t *settings)
     settings->wpm = 20;
 }
 
+static size_t svc_sat_count(struct app_ham *s);
+static bool svc_sat_find(struct app_ham *s, uint32_t norad, ham_sat_gp_t *out);
+static void tracked_save(struct app_ham *s);
+
+static void tracked_rebuild_effective(struct app_ham *s)
+{
+    unsigned count = 0;
+    for (unsigned i = 0; i < s->tracked_count && count < TRACKED_MAX; ++i) {
+        const uint32_t id = s->tracked[i];
+        if (!id) continue;
+        bool duplicate = false;
+        for (unsigned j = 0; j < count; ++j) {
+            if (s->tracked_effective[j] == id) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) s->tracked_effective[count++] = id;
+    }
+#ifdef ESP_PLATFORM
+    uint32_t auto_ids[TRACKED_MAX] = {0};
+    const size_t auto_count = app_media_sat_auto_tracked(auto_ids, TRACKED_MAX);
+    for (size_t i = 0; i < auto_count && count < TRACKED_MAX; ++i) {
+        bool duplicate = false;
+        for (unsigned j = 0; j < count; ++j) {
+            if (s->tracked_effective[j] == auto_ids[i]) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) s->tracked_effective[count++] = auto_ids[i];
+    }
+#endif
+    s->tracked_effective_count = count;
+}
+
 static void default_tracked(struct app_ham *s)
 {
     memset(s->tracked, 0, sizeof(s->tracked));
     s->tracked_count = ham_sat_tracked_defaults(s->tracked);
+    tracked_rebuild_effective(s);
 }
 
 static void settings_load(struct app_ham *s)
@@ -374,6 +412,18 @@ static void settings_load(struct app_ham *s)
         nvs_close(nvs);
     }
 #endif
+    if (svc_sat_count(s) > 0) {
+        unsigned kept = 0;
+        for (unsigned i = 0; i < s->tracked_count; ++i) {
+            if (s->tracked[i] && svc_sat_find(s, s->tracked[i], NULL))
+                s->tracked[kept++] = s->tracked[i];
+        }
+        if (kept != s->tracked_count) {
+            s->tracked_count = kept;
+            tracked_save(s);
+        }
+    }
+    tracked_rebuild_effective(s);
 }
 
 static void settings_save(struct app_ham *s)
@@ -639,7 +689,7 @@ static void svc_ephemeris_get(struct app_ham *s, app_media_ephemeris_t *out)
 #else
     memset(out, 0, sizeof(*out));
     copy_text(out->date, sizeof(out->date), "2026-12-29");
-    snprintf(out->message, sizeof(out->message), "active 全目录 %u 颗", (unsigned)ham_sat_catalog_count());
+    snprintf(out->message, sizeof(out->message), "业余通信目录 %u 颗", (unsigned)ham_sat_catalog_count());
 #endif
 }
 static void svc_settings_changed(struct app_ham *s)
@@ -1714,10 +1764,10 @@ static void sat_build_overview(struct app_ham *s, int64_t now,
                                double lat, double lon, double alt)
 {
     s->sat_row_count = 0;
-    for (unsigned i = 0; i < s->tracked_count; ++i) {
+    for (unsigned i = 0; i < s->tracked_effective_count; ++i) {
         sat_pass_row_t row;
         memset(&row, 0, sizeof(row));
-        row.norad = s->tracked[i];
+        row.norad = s->tracked_effective[i];
         row.tracked_index = i;
         row.aos_unix = INT64_MAX;
         snprintf(row.name, sizeof(row.name), "#%u", (unsigned)row.norad);
@@ -1814,6 +1864,7 @@ static void sat_build_orbit_views(struct app_ham *s, int64_t now)
 
 static void sat_recalculate(struct app_ham *s)
 {
+    tracked_rebuild_effective(s);
     s->sat_gp_valid = false;
     s->pass_count = 0;
     s->sat_pos_valid = false;
@@ -1825,15 +1876,16 @@ static void sat_recalculate(struct app_ham *s)
     s->sat_view_lon = lon;
     s->sat_view_alt = alt;
     const int64_t now = (int64_t)time(NULL);
-    if (s->tracked_count == 0) {
+    if (s->tracked_effective_count == 0) {
         s->sat_row_count = 0;
         s->sat_orbit_trace_count = 0;
         s->sat_dirty = false;
         s->sat_recalc_ticks = 0;
         return;
     }
-    s->sat_selected %= s->tracked_count;
-    s->sat_gp_valid = svc_sat_find(s, s->tracked[s->sat_selected], &s->sat_gp);
+    s->sat_selected %= s->tracked_effective_count;
+    s->sat_gp_valid = svc_sat_find(
+        s, s->tracked_effective[s->sat_selected], &s->sat_gp);
     if (s->sat_gp_valid) {
         s->sat_pos_valid = ham_sat_gp_position(&s->sat_gp, now, lat, lon, alt, &s->sat_pos);
         s->pass_count = (unsigned)ham_sat_gp_predict_passes(
@@ -1918,7 +1970,7 @@ static void refresh_sat(struct app_ham *s)
         sat_recalculate(s);
     }
     char buffer[200];
-    if (s->tracked_count == 0) {
+    if (s->tracked_effective_count == 0) {
         set_text_cached(s, gsp_ham_toolbox_sat_name_set_text, "尚未关注卫星");
         set_text_cached(s, gsp_ham_toolbox_sat_azel_set_text, "点击右上角“检索”添加关注");
         set_text_cached(s, gsp_ham_toolbox_sat_state_set_text, "关注列表为空");
@@ -1942,7 +1994,8 @@ static void refresh_sat(struct app_ham *s)
         return;
     }
     snprintf(buffer, sizeof(buffer), "%s · #%u [%u/%u]", s->sat_gp.name,
-             (unsigned)s->sat_gp.norad, s->sat_selected + 1, s->tracked_count);
+             (unsigned)s->sat_gp.norad, s->sat_selected + 1,
+             s->tracked_effective_count);
     set_text_cached(s, gsp_ham_toolbox_sat_name_set_text, buffer);
     const int64_t now = (int64_t)time(NULL);
     if (s->sat_pos_valid) {
@@ -1976,7 +2029,8 @@ static void refresh_sat(struct app_ham *s)
         copy_text(buffer, sizeof(buffer), overhead ? "当前正在过境" : "24 小时内无可见过境");
     }
     set_text_cached(s, gsp_ham_toolbox_sat_pass0_set_text, buffer);
-    snprintf(buffer, sizeof(buffer), "已关注 %u 颗 · 优先绘制", s->tracked_count);
+    snprintf(buffer, sizeof(buffer), "已关注 %u 颗 · 优先绘制",
+             s->tracked_effective_count);
     set_text_cached(s, gsp_ham_toolbox_sat_pass1_set_text, buffer);
     copy_text(buffer, sizeof(buffer), "中央下滑进入过境列表");
     set_text_cached(s, gsp_ham_toolbox_sat_pass2_set_text, buffer);
@@ -1999,7 +2053,7 @@ static void refresh_sat_detail(struct app_ham *s)
         sat_recalculate(s);
     }
     char buffer[200];
-    if (s->tracked_count == 0) {
+    if (s->tracked_effective_count == 0) {
         set_text_cached(s, gsp_ham_toolbox_sat_detail_name_set_text, "尚未关注卫星");
         set_text_cached(s, gsp_ham_toolbox_sat_detail_azel_set_text, "返回关注列表并添加卫星");
         set_text_cached(s, gsp_ham_toolbox_sat_detail_state_set_text, "无详情");
@@ -2014,7 +2068,8 @@ static void refresh_sat_detail(struct app_ham *s)
         return;
     }
     snprintf(buffer, sizeof(buffer), "%s · #%u [%u/%u]", s->sat_gp.name,
-             (unsigned)s->sat_gp.norad, s->sat_selected + 1, s->tracked_count);
+             (unsigned)s->sat_gp.norad, s->sat_selected + 1,
+             s->tracked_effective_count);
     set_text_cached(s, gsp_ham_toolbox_sat_detail_name_set_text, buffer);
     const int64_t now = (int64_t)time(NULL);
     if (s->sat_pos_valid) {
@@ -2095,7 +2150,9 @@ static void refresh_sat_list(struct app_ham *s)
             }
         } else if (i == 0) {
             copy_text(buffer, sizeof(buffer),
-                      s->tracked_count ? "本页无关注卫星" : "尚未关注卫星，点击 3D 页“检索”添加");
+                      s->tracked_effective_count
+                          ? "本页无关注卫星"
+                          : "尚未关注卫星，点击 3D 页“检索”添加");
         }
         set_text_cached(s, row_fns[i], buffer);
     }
@@ -2123,7 +2180,8 @@ static void sat_search_refresh(struct app_ham *s)
         copy_text(buffer, sizeof(buffer), "点击下方输入框，按名称或 NORAD 编号检索");
     } else {
         snprintf(buffer, sizeof(buffer), "“%s”找到 %u 条 · 自定义列表 %u / 32",
-                 s->search_query, (unsigned)s->search_total, s->tracked_count);
+                 s->search_query, (unsigned)s->search_total,
+                 s->tracked_effective_count);
     }
     set_text_cached(s, gsp_ham_toolbox_sat_search_summary_set_text, buffer);
     set_text_cached(s, gsp_ham_toolbox_sat_search_edit_set_text,
@@ -3549,7 +3607,8 @@ static void tick(esp_gsp_handle_t ui, void *ctx)
         s->settings_version = settings_version;
         settings_load(s);
         tracked_load(s);
-        if (s->tracked_count == 0 || s->sat_selected >= s->tracked_count)
+        if (s->tracked_effective_count == 0 ||
+                s->sat_selected >= s->tracked_effective_count)
             s->sat_selected = 0;
         app_media_set_weather_location(s->settings.lat, s->settings.lon, s->settings.alt_m);
         app_media_radio_set_volume(s->settings.volume);
@@ -3863,9 +3922,12 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
     } else if (gsp_ham_toolbox_event_is_cw_clear(event)) {
         svc_cw_clear(s);
     } else if (gsp_ham_toolbox_event_is_sat_select(event)) {
-        if (s->tracked_count > 0) {
-            if (arg) s->sat_selected = (s->sat_selected + 1) % s->tracked_count;
-            else s->sat_selected = (s->sat_selected + s->tracked_count - 1) % s->tracked_count;
+        if (s->tracked_effective_count > 0) {
+            if (arg) s->sat_selected =
+                (s->sat_selected + 1) % s->tracked_effective_count;
+            else s->sat_selected =
+                (s->sat_selected + s->tracked_effective_count - 1) %
+                s->tracked_effective_count;
             s->sat_dirty = true;
             if (s->page == PG_SAT_DETAIL) refresh_sat_detail(s);
             else refresh_sat(s);
@@ -3914,12 +3976,14 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
             const ham_sat_gp_t *gp = &s->search_results[arg];
             if (gp->norad > 0) {
                 int index = -1;
-                for (unsigned i = 0; i < s->tracked_count; ++i)
-                    if (s->tracked[i] == gp->norad) index = (int)i;
+                for (unsigned i = 0; i < s->tracked_effective_count; ++i)
+                    if (s->tracked_effective[i] == gp->norad) index = (int)i;
                 if (index < 0 && s->tracked_count < TRACKED_MAX) {
-                    index = (int)s->tracked_count;
                     s->tracked[s->tracked_count++] = gp->norad;
                     tracked_save(s);
+                    tracked_rebuild_effective(s);
+                    for (unsigned i = 0; i < s->tracked_effective_count; ++i)
+                        if (s->tracked_effective[i] == gp->norad) index = (int)i;
                 }
                 if (index >= 0) s->sat_selected = (unsigned)index;
                 s->sat_dirty = true;
@@ -4174,10 +4238,12 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
     s->service_location_valid = true;
     app_media_radio_set_volume(s->settings.volume);
 #endif
+#ifndef ESP_PLATFORM
+    (void)host_catalog_load();
+#endif
     tracked_load(s);
 #ifndef ESP_PLATFORM
     host_sim_init(s);
-    (void)host_catalog_load();
 #endif
     remember_error(s, gsp_ham_toolbox_sat_sky_canvas_set_draw_cb(ui, draw_sat_sky, s));
     remember_error(s, gsp_ham_toolbox_fmo_popup_map_canvas_set_draw_cb(

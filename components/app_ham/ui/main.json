@@ -3201,7 +3201,7 @@
    "y": 78,
    "w": 432,
    "h": 24,
-   "text": "按名称或 NORAD 编号检索全部 active 卫星",
+   "text": "按名称或 NORAD 编号检索业余通信卫星",
    "font_size": 13,
    "fg_color": "#8EA7B5",
    "text_align": "left",

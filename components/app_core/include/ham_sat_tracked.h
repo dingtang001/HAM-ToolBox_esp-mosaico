@@ -17,7 +17,7 @@ static inline unsigned ham_sat_tracked_defaults(
     uint32_t out[HAM_SAT_TRACKED_MAX])
 {
     static const uint32_t defaults[] = {
-        25544, 27607, 43017, 39444, 44909, 50466, 53109, 61781,
+        25544, 27607, 43017, 39444, 44909, 43678, 59112, 61781,
     };
     const unsigned count = (unsigned)(sizeof(defaults) / sizeof(defaults[0]));
     if (out) {

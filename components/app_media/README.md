@@ -4,8 +4,10 @@ Device-only service layer. It owns:
 
 - Wi-Fi STA connection from Vibe Mode shared credentials, reconnect, SNTP and
   Open-Meteo refresh;
-- all-active CelesTrak CSV download, compact HSAT catalog writing on shared NAND,
-  daily NVS bookkeeping and PSRAM catalog binding;
+- CelesTrak active GP download filtered by the embedded amateur/imaging allowlist,
+  compact HSAT v2 catalog writing on shared NAND, daily NVS bookkeeping and PSRAM
+  catalog binding;
+- ARISS SSTV schedule polling with announcement-to-end temporary favorites;
 - online stream playback through esp_audio_simple_player and ES8311;
 - 16 kHz CW tone generation and Goertzel microphone decoding;
 - 8 kHz Robot36 SSTV receive/transmit with the ES8311 codec;

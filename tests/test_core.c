@@ -8,6 +8,7 @@
 #include "ham_fmo.h"
 #include "ham_morse.h"
 #include "ham_sat_catalog.h"
+#include "ham_sat_event.h"
 #include "ham_shortwave.h"
 #include "ham_util.h"
 #include "sstv_decoder.h"
@@ -466,9 +467,13 @@ static void test_satellite_catalog(void)
     size_t size = 0;
     uint8_t *catalog = read_file(HAM_SAT_DATA_FILE, &size);
     assert(ham_sat_catalog_bind(catalog, size));
-    assert(ham_sat_catalog_count() == 17015);
-    ham_sat_gp_t sat;
+    assert(ham_sat_catalog_count() == 53);
+    ham_sat_gp_t sat, curated;
     assert(ham_sat_catalog_find_norad(25544, &sat));
+    assert(ham_sat_catalog_find_norad(27607, &curated));
+    assert(ham_sat_catalog_find_norad(43017, &curated));
+    assert(ham_sat_catalog_find_norad(59112, &curated));
+    assert(!ham_sat_catalog_find_norad(56030, &curated));
     assert(strcmp(sat.name, "ISS (ZARYA)") == 0);
     ham_sat_position_t position;
     assert(ham_sat_gp_position(&sat, 1796086000LL, 45.8038, 126.5349, 150.0, &position));
@@ -484,10 +489,42 @@ static void test_satellite_catalog(void)
     ham_sat_gp_t results[5];
     size_t total = 0;
     size_t got = ham_sat_catalog_search("ISS", 0, results, 5, &total);
-    assert(got == 5 && total == 14);
+    assert(got == 1 && total == 1);
     assert(ham_sat_catalog_search("25544", 0, results, 5, &total) >= 1);
     assert(results[0].norad == 25544);
     free(catalog);
+}
+
+static void test_satellite_sstv_events(void)
+{
+    static const char feed[] =
+        "<rss><channel>"
+        "<item><title>ARISS Series 35 SSTV Event</title>"
+        "<pubDate>Mon, 09 Nov 2026 19:23:00 +0000</pubDate>"
+        "<description><![CDATA[The event begins on Monday, November 9 at 17:45 UTC "
+        "and ends on Monday, November 16 at 08:15 UTC.]]></description></item>"
+        "<item><title>ARISS Beyond the ISS</title>"
+        "<pubDate>Thu, 05 Mar 2026 20:05:08 +0000</pubDate>"
+        "<description><![CDATA[No image event here.]]></description></item>"
+        "<item><title>Holiday SSTV Event</title>"
+        "<pubDate>Fri, 25 Dec 2026 12:00:00 +0000</pubDate>"
+        "<description><![CDATA[SSTV will end on Sunday, January 5 at 14:20 UTC.]]>"
+        "</description></item>"
+        "</channel></rss>";
+    ham_sat_event_t events[HAM_SAT_EVENT_MAX];
+    const size_t count = ham_sat_events_parse_ariss_rss(
+        feed, sizeof(feed) - 1, events, HAM_SAT_EVENT_MAX);
+    assert(count == 2);
+    assert(events[0].norad == 25544);
+    assert(events[0].announced_unix == 1794252180LL);
+    assert(events[0].end_unix == 1794816900LL);
+    assert(strcmp(events[0].satellite, "ISS") == 0);
+    assert(!ham_sat_event_active(&events[0], events[0].announced_unix - 1));
+    assert(ham_sat_event_active(&events[0], events[0].announced_unix));
+    assert(ham_sat_event_active(&events[0], events[0].end_unix - 1));
+    assert(!ham_sat_event_active(&events[0], events[0].end_unix));
+    assert(events[1].announced_unix == 1798200000LL);
+    assert(events[1].end_unix == 1799158800LL);
 }
 
 static void test_shortwave(void)
@@ -628,6 +665,7 @@ int main(void)
     test_sstv_roundtrip();
     test_fmo();
     test_satellite_catalog();
+    test_satellite_sstv_events();
     test_shortwave();
     test_orientation();
     test_fmo_remote_grid();

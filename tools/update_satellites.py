@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download CelesTrak active CSV and rebuild the embedded HSAT fallback."""
+"""Download CelesTrak active GP data and rebuild the curated HSAT fallback."""
 
 from __future__ import annotations
 
@@ -16,10 +16,17 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path,
                         help="Use an existing active CSV instead of downloading")
+    parser.add_argument("--ids-file", type=Path,
+                        help="Override the curated NORAD-ID allowlist")
     args = parser.parse_args()
+    import_args = [
+        "python", "tools/import_satellite_catalog.py",
+    ]
+    if args.ids_file:
+        import_args += ["--ids-file", str(args.ids_file)]
     if args.input:
         subprocess.run(
-            ["python", "tools/import_satellite_catalog.py", str(args.input)],
+            import_args + [str(args.input)],
             check=True,
         )
         return 0
@@ -31,7 +38,7 @@ def main() -> int:
             check=True,
         )
         subprocess.run(
-            ["python", "tools/import_satellite_catalog.py", str(target)],
+            import_args + [str(target)],
             check=True,
         )
     return 0

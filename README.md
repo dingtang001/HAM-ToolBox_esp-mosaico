@@ -11,7 +11,7 @@
 | 电磁环境 | 第 1 页显示太阳黑子数、F10.7、地磁 Kp/A、太阳风以及 D 层/F 层对短波传播的影响，每 30 分钟从 HamQSL 自动刷新；第 2、3 页以 2×3 卡片显示 6 个常用短波波段，按优/良/差分色，点击进入详情显示范围、用途、当前状态、太阳高度与 24 小时传播色带。 |
 | 设置 | 哈尔滨/北京/上海/广州快捷位置、经纬度/海拔/时区步进修改、音量、CW 音调和 WPM；写入 NVS。 |
 | CW 收发 | ASCII/数字/常用标点摩尔斯编码；点击输入框打开 480×480 九宫格键盘（字母/数字切换、连按换字母）；重置清空、确认与呼号常用模板；交互模块左键输入点、右键输入划；扬声器自动键发报、麦克风 Goertzel 音调解码与自适应 WPM。 |
-| 卫星跟踪 | 内置 17,015 颗 active 卫星快照并每日更新；按名称或 NORAD 编号检索并加入最多 32 颗关注列表。默认 3D 轨道页优先绘制关注卫星并高亮当前卫星；中央区域下滑进入关注列表，按到达头顶的时间排序；点击卫星进入方位、仰角、三次过境与频率详情页。 |
+| 卫星跟踪 | 仅保留支持业余通信、SSTV/SSDV、APRS/分组转发和数字慢扫等用途的 53 颗在轨卫星，内置快照每日按白名单更新轨道参数；按名称或 NORAD 编号检索并加入最多 32 颗关注列表。AMSAT-UK/ARISS 发布 ISS SSTV 通告后，从通告时间起自动加入关注并在发送结束后自动移出，手动关注不会被覆盖。默认 3D 轨道页优先绘制关注卫星并高亮当前卫星；中央区域下滑进入关注列表，按到达头顶的时间排序；点击卫星进入方位、仰角、三次过境与频率详情页。 |
 | SSTV 收发 | 默认 Robot36、320×240 RGB565、8 kHz；接收时同步把原始音频保存为 NAND WAV，可用“重解录音”重新解码修正；可调用 ESP-Mosaico 摄像头取图并预览，扬声器发射摄像头/接收图或内置测试图案。 |
 | FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议；支持登记最多 4 台 FMO 主机（`.local` 域名仅保存前缀，连接时自动补回 `.local`），可切换主备；每台连接 `/events` 与 `/ws`，只有主设备驱动主页、弹窗和语音。FMO 服务器页底部或服务器切换弹窗的“FMO 设备”入口可分别编辑各设备并点“设为主”切换主备。主页显示居中大呼号、未通联黄色空心 `☆` / 已通联黄色实心 `★ + 次数`、远端地址、左侧罗盘与紧贴罗盘的单行大字号“方位°  距离 km”和当前服务器卡片；服务器选择层提供“收藏 / 活跃 / 全部”标签。通话中呼号颜色由 AI Passport `P-`/`P.` 前缀（蓝色）、语音消息头 `vendor`（硬件橙色、软件白色）以及无 `vendor` 时的 Maidenhead 网格回退规则动态判定，停止通联后待机呼号变灰，不写死呼号；本机呼号从 `user/getInfo` 获取并自动过滤。呼入弹出层保留，新呼号立即替换，呼叫停止或点击弹窗后收起；480×480 带省界的中国地图铺满作为背景，呼号、大字号通联次数、设备类型、手台、天线与地址作为透明前景叠加，两个位置标记与连线位于信息区下方的清晰区域并保持居中；手台型号（白色）与天线/QTH（青色）取自 APRS BEACON，仅在有值时显示且不带字段前缀，缺失时不显示占位或本机配置。呼入位置优先使用 APRS BEACON 坐标，其次事件 GPS，最后 Maidenhead 网格；已移除主页“报文”按钮和原始报文窗口。主设备连接 `/audio`（8 kHz PCM16 单声道），开机默认静音；双击呼号切换静音/发声，FMO 页左侧纵向滑动调节 0–100% 音量，静音时不打开扬声器。通联日志保存在 NAND，开机同步近三天、每 120 秒检查增量，并提供手动全量同步；按规范化呼号 + UTC 日期去重，`P-`/`P.` 去前缀后参与显示、匹配与本地通联次数统计。 |
 
@@ -19,16 +19,18 @@
 
 ## 每日星历
 
-星历来源为 CelesTrak active 目录：
+轨道参数来源为 CelesTrak active 目录：
 <https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv>
 
-固件内置 2026-12-29 UTC 快照，共 17,015 颗卫星。设备联网并完成 NTP 校时后，每个 UTC 日首次检查会下载 active CSV，流式筛选所有有效轨道记录，写入紧凑的 HSAT 二进制文件：
+设备不再保存全量 17,000 余颗活跃对象。`components/app_core/data/amateur_satellites.txt` 以 AMSAT 当前 FM、线性转发器、分组转发/APRS、SSTV/SSDV 清单为来源维护 53 颗在轨业余与图像卫星白名单；固件内置 2026-12-29 UTC 轨道快照，约 3.4 KiB。设备联网并完成 NTP 校时后，每个 UTC 日首次检查仍下载 active CSV 获取最新 GP 数据，但只把白名单内且成功解析的对象写入紧凑的 HSAT v2 文件：
 
 ~~~text
 /nand/ham_toolbox/satellites.bin
 ~~~
 
-文件写入采用临时文件替换，完成后调用 mosaico_nand_storage_reclaim()；最近一次成功目录写入 NVS 并在重启后优先加载。断网或下载失败时继续使用最近成功文件或固件内置快照。GP 数据只用于简化 J2/开普勒过境规划，不作为精密定轨产品。
+HSAT v2 会拒绝升级前遗留的全量 HSAT v1 文件，因此首次刷入新版后会立即使用内置业余目录。文件写入采用临时文件替换，完成后调用 mosaico_nand_storage_reclaim()；最近一次成功目录写入 NVS 并在重启后优先加载。断网或下载失败时继续使用最近成功文件或固件内置快照。GP 数据只用于简化 J2/开普勒过境规划，不作为精密定轨产品。
+
+设备每 6 小时依次读取 AMSAT-UK SSTV 搜索 RSS（`https://amsat-uk.org/feed/?s=SSTV`）、ARISS RSS（`https://ariss-usa.org/feed/?s=SSTV`）及 ARISS 固定 IP 后备连接，从事件公告的 `pubDate` 与正文中的 UTC 结束时间建立 `[通告时间, 发送结束)` 活动窗口。失败后 30 分钟再试，成功事件持久缓存到 NVS。窗口内 ISS 会作为临时关注卫星显示在设备与 Web 关注列表；结束后自动移出，且不会写入或删除用户的手动关注列表。Web 端用“SSTV 自动”标记临时关注项。
 
 ## FMO 监控协议
 
@@ -57,7 +59,7 @@ FMO 语音消息头（64B，小端序）中的 `vendor`（偏移 2，4B）用于
 | 路径 | 职责 |
 | --- | --- |
 | main/ | 组合根：Recovery、NVS、共享 Wi‑Fi、媒体服务、GSP 与控制器启动 |
-| components/app_core/ | 可移植算法：全量卫星目录/传播、短波与空间天气、CW、Robot36 SSTV、FMO JSON/语音协议 |
+| components/app_core/ | 可移植算法：精选业余通信卫星目录/传播、SSTV 通告解析、短波与空间天气、CW、Robot36 SSTV、FMO JSON/语音协议 |
 | components/app_media/ | 设备适配：Wi‑Fi、Open-Meteo/HamQSL、NTP、网络电台、ES8311、NAND 星历与 FMO 日志、NMEA UART、BMI270、多主机 WebSocket 与 FMO 语音播放 |
 | components/app_ham/ | GSP 主页面与子页面、中文字体、控制器、3D 轨道/天空 Canvas 绘制与 Host 适配器 |
 | components/app_display/ | CO5300/CST9217 的 GSP 显示与触摸初始化 |
@@ -109,7 +111,7 @@ Wi‑Fi 默认读取 Vibe Mode 共享配置；若通过局域网配置页重新�
 
 - Wi‑Fi 扫描、SSID/密码保存并在线重连；网页配网凭据保存在 NVS `ham` 命名空间，作为 Vibe Mode 共享配置的显式覆盖。
 - 位置、海拔、时区、音量、CW 音调/WPM、自定义电台 URL 和 FMO 主机设置；保存后设备界面在 500 ms 内同步生效。
-- 关注卫星管理：按名称或 NORAD 编号分页检索设备当前星历目录，添加或移除最多 32 颗关注卫星；列表与设备卫星页共用 NVS `ham/tracked`，保存后设备界面在 500 ms 内同步。
+- 关注卫星管理：按名称或 NORAD 编号分页检索精选业余通信星历，添加或移除最多 32 颗手动关注卫星；列表与设备卫星页共用 NVS `ham/tracked`，保存后设备界面在 500 ms 内同步。SSTV 通告产生的临时关注项单独返回为 `auto_tracked`，不会混入手动列表。
 - 当前网络、热点、校时、星历、天气和 FMO 连接状态。
 
 接口：`GET /`、`GET /api/status`、`GET /api/satellites?q=&offset=`、`POST /api/satellites`、`POST /api/scan`、`POST /api/wifi`、`POST /api/settings`。
@@ -117,8 +119,8 @@ Wi‑Fi 默认读取 Vibe Mode 共享配置；若通过局域网配置页重新�
 ## 已验证范围
 
 - 固件目标 esp32s31 完整编译通过。
-- 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、FMO JSON/收藏排序/活跃列表/来源与网格规则、语音消息头 CRC32 与 `vendor` 来源区间、`user/getInfoResponse` 本机呼号过滤、GPS 字段提取、`P.`/`P-` 前缀规范化、空间天气 XML 与短波条件、17,015 颗目录检索及 ISS 过境计算、四向重力姿态映射。
+- 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、FMO JSON/收藏排序/活跃列表/来源与网格规则、语音消息头 CRC32 与 `vendor` 来源区间、`user/getInfoResponse` 本机呼号过滤、GPS 字段提取、`P.`/`P-` 前缀规范化、空间天气 XML 与短波条件、53 颗精选业余目录检索、SSTV 通告窗口解析、ISS 过境计算及四向重力姿态映射。
 - GSP 原生模拟器场景通过：FMO 场景覆盖开机默认静音、双击音量切换、弹窗点击收起、8 向罗盘、紧贴罗盘的大字号单行方位/距离、全屏省界地图、两位置标记/连线安全边距、手台与天线大字、服务器卡片及收藏/活跃/全部标签；主菜单场景覆盖上下滚动、CW 入口与关于页返回；`emenv_sim` 验证电磁环境概览与 HF 波段页。
-- 最新 esp32s31 固件已构建并刷入：`ham_toolbox.bin` 为 9,243,232 字节，`ui_apps.bin` 为 1,006,928 字节，低于 1 MiB 分区上限；构建仅保留既有 `svc_sstv_pixels` 未使用提示。FMO 地图、卫星星图与 SSTV 画布通过 `CONFIG_ESP_GSP_CANVAS_SLOTS=3` 共存。
+- 最新 esp32s31 固件已构建并刷入：`ham_toolbox.bin` 为 7,138,480 字节，`ui_apps.bin` 为 961,104 字节，低于 1 MiB 分区上限；构建仅保留既有未使用函数提示。FMO 地图、卫星星图与 SSTV 画布通过 `CONFIG_ESP_GSP_CANVAS_SLOTS=3` 共存。
 - 互动模块已改用官方 `mosaico_interact` 驱动，启动时清空 6 颗 WS2812 并将模块 LED 输出亮度固定为 0，按键/Dot-Dash 与 LDR 自动亮度继续工作；亮度命令改由 GSP 渲染线程串行写入 CO5300，避免与屏幕刷新争用 SPI 总线。
-- 真机已刷入最新固件并稳定运行（Boot ID `3132158151295937641`，`crash_count=0`）。FMO 地图任务已实际下载 1,428,907 字节快照并命中 `BG2KIO-15 RIG=欧迅UV-9dplus ANT=吉林-松原`；`/api/status` 的 `fmo_map_status` 可查看加载与命中状态。地图任务使用 PSRAM 栈与 PSRAM 响应缓冲，实际命中后保留 1.4MB 快照并释放临时 3MB 缓冲。核心测试确认 `4544.51NF...` 报文被识别为 APRS `F` 符号；同基础呼号优先 `F` 符号台站。GPS 反查增加 Nominatim 回退并优先复用同网格地址，界面不再把经纬度当作地址显示。Web 卫星管理实测星历目录 17,033 颗、默认关注 8 颗；`GET /api/satellites?q=ISS`、添加 AO-7 后恢复原 8 颗列表均成功。仍需在真机复验真实 FMO 呼入弹窗与 `BG5UWR` 等宽呼号显示，以及主页面“全量同步”按钮与取消静音播放、BMI270 实体转向触摸、摄像头实际取帧、SSTV 射频链路、LDR 亮度观感和 UART NMEA 外设。
+- 真机已刷入最新固件并稳定运行（`ham_toolbox.bin` 7,138,480 字节、`ui_apps.bin` 961,104 字节；Boot ID `7909091676929583509`，`firmware_mode=normal`、`crash_count=0`）。星历目录为 53 颗精选业余通信/SSTV/SSDV/APRS 卫星，默认关注 8 颗；FMO 弹出页来源框按 FMO 黄色、软件白色、AI PassPort 蓝色显示。`/api/status` 增加 `sstv_event_count`、`sstv_auto_count` 和调度状态字段；当前网络无法解析 AMSAT-UK/ARISS 域名且 ARISS 直连 IP 超时，因此设备状态为 `sstv_schedule_updated=false`，会每 30 分钟重试并在源可达时自动生效，同时继续使用内置星历文件。仍需在源可达网络或提供可达镜像后验证真实 SSTV 通告自动进出，以及 FMO 真机语音、BMI270 实体转向、摄像头取帧、SSTV 射频链路、LDR 亮度观感和 UART NMEA 外设。

@@ -11,6 +11,7 @@
 #endif
 #include "ham_fmo.h"
 #include "ham_sat_catalog.h"
+#include "ham_sat_event.h"
 #include "ham_shortwave.h"
 
 #define APP_MEDIA_FMO_MAX_HOSTS 4
@@ -89,6 +90,14 @@ typedef struct {
 } app_media_ephemeris_t;
 
 typedef struct {
+    size_t event_count;
+    size_t auto_count;
+    bool refreshing;
+    bool attempted;
+    bool updated;
+} app_media_sstv_schedule_t;
+
+typedef struct {
     bool receiving;
     bool transmitting;
     bool has_image;
@@ -154,6 +163,9 @@ bool app_media_sat_at(size_t index, ham_sat_gp_t *out);
 bool app_media_sat_find(uint32_t norad, ham_sat_gp_t *out);
 size_t app_media_sat_search(const char *query, size_t offset, ham_sat_gp_t *out,
                             size_t max_results, size_t *total_matches);
+/** Satellites active in an announced SSTV transmission window. */
+size_t app_media_sat_auto_tracked(uint32_t *ids, size_t max_ids);
+void app_media_sstv_schedule_get(app_media_sstv_schedule_t *out);
 
 /** Queue an online audio stream URL ending in .mp3/.aac/.m4a/.wav, or toggle/stop. */
 bool app_media_radio_play(const char *url, const char *title);

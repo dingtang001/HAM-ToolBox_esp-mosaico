@@ -11,6 +11,7 @@
 #define RAD2DEG (180.0 / PI)
 #define MU_KM3_S2 398600.4418
 #define EARTH_RADIUS_KM 6378.137
+#define HAM_SAT_CATALOG_VERSION 2u
 
 typedef struct __attribute__((packed)) {
     char magic[4];
@@ -59,7 +60,8 @@ bool ham_sat_catalog_bind(const void *blob, size_t size)
     }
     catalog_header_t header;
     memcpy(&header, blob, sizeof(header));
-    if (memcmp(header.magic, "HSAT", 4) != 0 || header.version != 1 ||
+    if (memcmp(header.magic, "HSAT", 4) != 0 ||
+            header.version != HAM_SAT_CATALOG_VERSION ||
             header.count == 0 || header.count > 100000) {
         return false;
     }
@@ -324,7 +326,11 @@ size_t ham_sat_gp_predict_passes(const ham_sat_gp_t *sat, int64_t from_unix,
 void ham_sat_catalog_encode_header(uint8_t header[12], uint32_t count)
 {
     if (!header) return;
-    const catalog_header_t value = {.magic = {'H', 'S', 'A', 'T'}, .version = 1, .count = count};
+    const catalog_header_t value = {
+        .magic = {'H', 'S', 'A', 'T'},
+        .version = HAM_SAT_CATALOG_VERSION,
+        .count = count,
+    };
     memcpy(header, &value, sizeof(value));
 }
 
