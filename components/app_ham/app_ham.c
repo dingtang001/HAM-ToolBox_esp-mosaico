@@ -3405,9 +3405,8 @@ static void draw_fmo_popup_map(const esp_gsp_canvas_surface_t *surface, void *ct
     canvas_fill(surface, rgb565(13, 32, 45));
     if (!s || !s->fmo_map_valid) return;
 
-    const int map_x0 = 32, map_x1 = 448;
-    const float cx = (map_x0 + map_x1) * 0.5f;
-    const float cy = 326.0f;
+    const float cx = full_w * 0.5f;
+    const float cy = 275.0f;
     const float lon_scale = 0.80f;
     const float my_lat = s->fmo_map_my_lat;
     const float my_lon = s->fmo_map_my_lon;
@@ -3417,14 +3416,32 @@ static void draw_fmo_popup_map(const esp_gsp_canvas_surface_t *surface, void *ct
     const float mid_lon = (my_lon + peer_lon) * 0.5f;
     const float dx = fabsf(peer_lon - my_lon) * lon_scale;
     const float dy = fabsf(peer_lat - my_lat);
-    const float avail_w = (float)(map_x1 - map_x0 - 48);
-    const float avail_h = 108.0f;
-    float scale = 1e6f;
-    if (dx > 0.05f) scale = fminf(scale, avail_w / dx);
-    if (dy > 0.05f) scale = fminf(scale, avail_h / dy);
-    const float max_scale = avail_h / 12.0f;
-    if (scale > max_scale) scale = max_scale;
-    if (scale < 4.0f) scale = 4.0f;
+    const float min_lon = fmo_china_map_min_lon / 100.0f;
+    const float max_lon = fmo_china_map_max_lon / 100.0f;
+    const float min_lat = fmo_china_map_min_lat / 100.0f;
+    const float max_lat = fmo_china_map_max_lat / 100.0f;
+    float cover_scale = 2.0f;
+    if (mid_lon - min_lon > 0.01f) {
+        cover_scale = fmaxf(
+            cover_scale, cx / (lon_scale * (mid_lon - min_lon)));
+    }
+    if (max_lon - mid_lon > 0.01f) {
+        cover_scale = fmaxf(
+            cover_scale, (full_w - cx) / (lon_scale * (max_lon - mid_lon)));
+    }
+    if (mid_lat - min_lat > 0.01f) {
+        cover_scale = fmaxf(
+            cover_scale, (full_h - cy) / (mid_lat - min_lat));
+    }
+    if (max_lat - mid_lat > 0.01f) {
+        cover_scale = fmaxf(
+            cover_scale, cy / (max_lat - mid_lat));
+    }
+    float pair_fit = 1e6f;
+    if (dx > 0.05f) pair_fit = fminf(pair_fit, (full_w - 24.0f) / dx);
+    if (dy > 0.05f) pair_fit = fminf(pair_fit, (full_h - 24.0f) / dy);
+    const float scale = fmaxf(
+        2.0f, fminf(pair_fit, fminf(cover_scale, 28.0f)));
 
     const int16_t *points = fmo_china_map_points;
     const uint16_t province_color = rgb565(28, 67, 88);

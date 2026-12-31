@@ -287,6 +287,11 @@ const int16_t fmo_china_map_points[] = {
     11427, 2220, 11428, 2239, 11439, 2236, 11422, 2243, 11426, 2255,
 };
 
+const int16_t fmo_china_map_min_lon = 7350;
+const int16_t fmo_china_map_max_lon = 13510;
+const int16_t fmo_china_map_min_lat = 1814;
+const int16_t fmo_china_map_max_lat = 5356;
+
 const fmo_china_map_ring_t fmo_china_map_rings[] = {
     { 0, 17 },
     { 17, 19 },

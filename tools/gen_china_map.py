@@ -91,6 +91,15 @@ def main() -> int:
         [
             "};",
             "",
+            "const int16_t fmo_china_map_min_lon = "
+            f"{min(p[0] for p in points)};",
+            "const int16_t fmo_china_map_max_lon = "
+            f"{max(p[0] for p in points)};",
+            "const int16_t fmo_china_map_min_lat = "
+            f"{min(p[1] for p in points)};",
+            "const int16_t fmo_china_map_max_lat = "
+            f"{max(p[1] for p in points)};",
+            "",
             "const fmo_china_map_ring_t fmo_china_map_rings[] = {",
         ]
     )
