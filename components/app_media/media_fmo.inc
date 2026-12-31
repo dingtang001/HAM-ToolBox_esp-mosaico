@@ -927,6 +927,7 @@ static void fmo_handle_ws_data(int device, bool event_client,
         const uint32_t previous_seq = s_media.fmo.view.callsign_seq;
         const bool was_speaking = s_media.fmo.view.speaking;
         ham_fmo_parse_event(&s_media.fmo.view, buf);
+        aprs_reach_apply_locked(&s_media.fmo.view);
         if (s_media.fmo.view.callsign_seq != previous_seq) {
             s_media.fmo.callsign_seen_ms = esp_timer_get_time() / 1000;
             fmo_refresh_known_call_count_locked();

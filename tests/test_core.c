@@ -577,6 +577,39 @@ static void test_fmo_remote_grid(void)
     assert(!ham_grid_to_latlon(NULL, &lat, &lon));
 }
 
+static void test_fmo_aprs_beacon(void)
+{
+    char callsign[24] = {0};
+    char rig[48] = {0};
+    char antenna[48] = {0};
+    const char *own_beacon =
+        "BG2HFY-15>APFMO4,TCPIP*,qAC,T2YANTAI:="
+        "4544.51NF12637.22EiFMO-V4,BEACON,CERT:imNGTU8EaHVzZXJDZXJ0GQPpZkJHMkhGWRkLmFgg"
+        "Rx3bUxfW8u3vh6dIWYtQba7IZTOHhLPB01_NhFfjZcUaamdNWhpsSIDaWEAzIPHVelnt4f-LIwVs757U2xg"
+        "qrZXMH8mfsQKrsOXv9RxHMg9kkSlW6E45Ee0_UGD8h6n-OL5x5IgB1rf-JfMI,FREQ:438.5000,"
+        "RIG:ANYTONE D890UV,ANT:哈尔滨,SIG:BByX2XZYUx4TGezvAsDM-iwRhbfGpr4JtD"
+        "Q-P-OzkGqtN-FdJH7yFQQOiRnAxEvtLVxlzpKsGVSDHzluI6NpAg";
+    assert(ham_fmo_parse_aprs_beacon(own_beacon, callsign, sizeof(callsign),
+                                     rig, sizeof(rig), antenna, sizeof(antenna)));
+    assert(strcmp(callsign, "BG2HFY") == 0);
+    assert(strcmp(rig, "ANYTONE D890UV") == 0);
+    assert(strcmp(antenna, "哈尔滨") == 0);
+
+    const char *remote_beacon =
+        "BG5ESN-15>APFMO4,TCPIP*:=3037.98N/11932.20EI "
+        "FMO-V4,BEACON,CERT:abc,FREQ:438.5000,HEIGHT:15,RIG:FT-5DR,ANT:J型天线,SIG:def";
+    assert(ham_fmo_parse_aprs_beacon(remote_beacon, callsign, sizeof(callsign),
+                                     rig, sizeof(rig), antenna, sizeof(antenna)));
+    assert(strcmp(callsign, "BG5ESN") == 0);
+    assert(strcmp(rig, "FT-5DR") == 0);
+    assert(strcmp(antenna, "J型天线") == 0);
+
+    assert(!ham_fmo_parse_aprs_beacon(
+        "BG9PZK-12>APFMO4,TCPIP*,qAC,T2SYDNEY:=3731.25N/10542.50EI"
+        "FMO-V4,STATION,CERT:abc,CN,测试台站,rflink.example,P45720,F5000KM,U0/20,SIG:def",
+        callsign, sizeof(callsign), rig, sizeof(rig), antenna, sizeof(antenna)));
+}
+
 int main(void)
 {
     test_morse_and_decoder();
@@ -587,6 +620,7 @@ int main(void)
     test_shortwave();
     test_orientation();
     test_fmo_remote_grid();
+    test_fmo_aprs_beacon();
     puts("core tests: PASS");
     return 0;
 }

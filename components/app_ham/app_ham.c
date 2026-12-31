@@ -2824,22 +2824,17 @@ static void refresh_fmo(struct app_ham *s)
                                    fmo.remote_address.lat, fmo.remote_address.lon);
         bearing = geo_bearing_deg(local_lat, local_lon,
                                   fmo.remote_address.lat, fmo.remote_address.lon);
-        snprintf(buffer, sizeof(buffer), "%.0f km", distance);
-        set_text_cached(s, gsp_ham_toolbox_fmo_dist_set_text, buffer);
-        snprintf(buffer, sizeof(buffer), "%.0f°", bearing);
+        snprintf(buffer, sizeof(buffer), "%.0f°  %.0f km", bearing, distance);
         set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, buffer);
         const int sector = ((int)floor((bearing + 22.5) / 45.0)) & 7;
         fmo_set_compass_sector(s, sector);
     } else if (hero_has_call && hero_grid[0] &&
             fmo_grid_relative(local_lat, local_lon, hero_grid, &distance, &bearing)) {
-        snprintf(buffer, sizeof(buffer), "%.0f km", distance);
-        set_text_cached(s, gsp_ham_toolbox_fmo_dist_set_text, buffer);
-        snprintf(buffer, sizeof(buffer), "%.0f°", bearing);
+        snprintf(buffer, sizeof(buffer), "%.0f°  %.0f km", bearing, distance);
         set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, buffer);
         const int sector = ((int)floor((bearing + 22.5) / 45.0)) & 7;
         fmo_set_compass_sector(s, sector);
     } else {
-        set_text_cached(s, gsp_ham_toolbox_fmo_dist_set_text, "-");
         set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, "-");
         fmo_set_compass_sector(s, 8);
     }
@@ -2882,7 +2877,7 @@ static void refresh_fmo(struct app_ham *s)
         snprintf(buffer, sizeof(buffer), "手台：%s",
                  fmo.view.device[0] ? fmo.view.device : "—");
         set_text_cached(s, gsp_ham_toolbox_fmo_popup_device_set_text, buffer);
-        snprintf(buffer, sizeof(buffer), "天线：%s",
+        snprintf(buffer, sizeof(buffer), "QTH/天线：%s",
                  fmo.view.antenna[0] ? fmo.view.antenna : "—");
         set_text_cached(s, gsp_ham_toolbox_fmo_popup_antenna_set_text, buffer);
     }

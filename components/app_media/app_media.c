@@ -905,6 +905,7 @@ static void fmo_remote_address_refresh_now(void)
 }
 
 #include "media_sat.inc"
+#include "media_aprs.inc"
 #include "media_fmo.inc"
 #include "media_web.inc"
 #include "media_hls.inc"
@@ -1670,6 +1671,7 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     fmo_local_logs_load();
     (void)fmo_store_start();
     geo_cache_init();
+    (void)aprs_reach_start();
     (void)load_sat_catalog();
     s_media.active = true;
     if (xTaskCreate(media_worker, "media_worker", 8192, NULL, 4, &s_media.worker) != pdPASS) {

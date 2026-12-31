@@ -155,6 +155,66 @@ void ham_fmo_normalize_callsign(const char *callsign, char *out, size_t capacity
     copy_field(out, capacity, callsign_without_ai_prefix(callsign));
 }
 
+static void copy_aprs_value(char *dst, size_t capacity, const char *src, size_t length)
+{
+    if (!dst || capacity == 0) return;
+    while (length > 0 && (*src == ' ' || *src == '\t')) {
+        src++;
+        length--;
+    }
+    while (length > 0 && (src[length - 1] == ' ' || src[length - 1] == '\t' ||
+                          src[length - 1] == '\r' || src[length - 1] == '\n')) {
+        length--;
+    }
+    if (length >= capacity) length = capacity - 1;
+    memcpy(dst, src, length);
+    dst[length] = '\0';
+}
+
+bool ham_fmo_parse_aprs_beacon(const char *line, char *callsign,
+                               size_t callsign_capacity, char *rig,
+                               size_t rig_capacity, char *antenna,
+                               size_t antenna_capacity)
+{
+    if (callsign && callsign_capacity) callsign[0] = '\0';
+    if (rig && rig_capacity) rig[0] = '\0';
+    if (antenna && antenna_capacity) antenna[0] = '\0';
+    if (!line || !callsign || callsign_capacity == 0) return false;
+    const char *gt = strchr(line, '>');
+    if (!gt) return false;
+    const char *src = line;
+    while (src < gt && (*src == ' ' || *src == '\t')) src++;
+    size_t length = 0;
+    while (src < gt && *src != '-' && *src != ' ' && *src != '\t' &&
+           length + 1 < callsign_capacity) {
+        callsign[length++] = (char)toupper((unsigned char)*src++);
+    }
+    callsign[length] = '\0';
+    if (length == 0) return false;
+    const char *dest = gt + 1;
+    if (strncmp(dest, "APFMO4", 6) != 0) return false;
+    if (dest[6] != ',' && dest[6] != ':' && dest[6] != '\0') return false;
+    const char *colon = strchr(dest, ':');
+    if (!colon) return false;
+    const char *beacon = strstr(colon + 1, "FMO-V4,BEACON,");
+    if (!beacon) return false;
+    const char *p = beacon;
+    while (*p) {
+        const char *end = strchr(p, ',');
+        const size_t token_length = end ? (size_t)(end - p) : strlen(p);
+        if (token_length > 4 && strncmp(p, "RIG:", 4) == 0) {
+            if (rig && rig_capacity)
+                copy_aprs_value(rig, rig_capacity, p + 4, token_length - 4);
+        } else if (token_length > 4 && strncmp(p, "ANT:", 4) == 0) {
+            if (antenna && antenna_capacity)
+                copy_aprs_value(antenna, antenna_capacity, p + 4, token_length - 4);
+        }
+        if (!end) break;
+        p = end + 1;
+    }
+    return true;
+}
+
 static bool callsigns_equal(const char *a, const char *b)
 {
     if (!a || !b) return false;

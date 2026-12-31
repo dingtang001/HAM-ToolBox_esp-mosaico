@@ -1,0 +1,416 @@
+/* APRS-IS FMO V4 BEACON client and per-callsign reachability cache. */
+#include <netdb.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#define APRS_IS_PORT 14580
+#define APRS_IS_LINE_MAX 768
+#define APRS_REACH_MAX 256
+#define APRS_REACH_PATH "/nand/ham_toolbox/aprs_reach.bin"
+#define APRS_REACH_TMP_PATH "/nand/ham_toolbox/aprs_reach.tmp"
+#define APRS_REACH_MAGIC 0x41505231u
+#define APRS_REACH_VERSION 1u
+#define APRS_REACH_UPDATE_INTERVAL_SEC (2LL * 60LL * 60LL)
+
+typedef struct {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t count;
+    uint32_t reserved;
+} aprs_reach_header_t;
+
+typedef struct {
+    char callsign[24];
+    char rig[48];
+    char antenna[48];
+    int64_t updated_unix;
+} aprs_reach_entry_t;
+
+static aprs_reach_entry_t *s_aprs_reach;
+static size_t s_aprs_reach_count;
+static bool s_aprs_reach_loaded;
+static TaskHandle_t s_aprs_is_task_handle;
+
+static const char *const s_aprs_is_hosts[] = {
+    "china.aprs2.net",
+    "asia.aprs2.net",
+    "rotate.aprs2.net",
+};
+
+static bool aprs_nand_ready(void)
+{
+    if (mosaico_nand_storage_mount(NULL) != ESP_OK) return false;
+    return mkdir("/nand/ham_toolbox", 0755) == 0 || errno == EEXIST;
+}
+
+static void aprs_normalize_callsign(const char *src, char *out, size_t capacity)
+{
+    if (!out || capacity == 0) return;
+    out[0] = '\0';
+    if (!src) return;
+    while (*src == ' ' || *src == '\t') src++;
+    size_t length = 0;
+    while (*src && *src != '-' && *src != '>' && *src != ',' &&
+           *src != ' ' && *src != '\t' && length + 1 < capacity) {
+        out[length++] = (char)toupper((unsigned char)*src++);
+    }
+    out[length] = '\0';
+}
+
+static bool aprs_callsign_equal_ci(const char *a, const char *b)
+{
+    if (!a || !b) return false;
+    while (*a && *b) {
+        if (toupper((unsigned char)*a) != toupper((unsigned char)*b)) return false;
+        a++;
+        b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+static const aprs_reach_entry_t *aprs_reach_find_locked(const char *callsign)
+{
+    if (!s_aprs_reach || !callsign || !callsign[0]) return NULL;
+    for (size_t i = 0; i < s_aprs_reach_count; ++i) {
+        if (aprs_callsign_equal_ci(s_aprs_reach[i].callsign, callsign))
+            return &s_aprs_reach[i];
+    }
+    return NULL;
+}
+
+static void aprs_reach_apply_to_view_locked(ham_fmo_view_t *view, bool overwrite)
+{
+    if (!view || !view->speaking || !view->current_callsign[0]) return;
+    const aprs_reach_entry_t *entry = aprs_reach_find_locked(view->current_callsign);
+    if (!entry) return;
+    if (entry->rig[0] && (overwrite || !view->device[0]))
+        copy_text(view->device, sizeof(view->device), entry->rig);
+    if (entry->antenna[0] && (overwrite || !view->antenna[0]))
+        copy_text(view->antenna, sizeof(view->antenna), entry->antenna);
+}
+
+static void aprs_reach_apply_locked(ham_fmo_view_t *view)
+{
+    aprs_reach_apply_to_view_locked(view, false);
+}
+
+static bool aprs_reach_write_file(const aprs_reach_entry_t *records, size_t count)
+{
+    if (!aprs_nand_ready()) return false;
+    FILE *file = fopen(APRS_REACH_TMP_PATH, "wb");
+    if (!file) return false;
+    const aprs_reach_header_t header = {
+        .magic = APRS_REACH_MAGIC,
+        .version = APRS_REACH_VERSION,
+        .count = (uint32_t)count,
+        .reserved = 0,
+    };
+    bool ok = fwrite(&header, 1, sizeof(header), file) == sizeof(header);
+    if (ok && count > 0)
+        ok = fwrite(records, sizeof(records[0]), count, file) == count;
+    if (fflush(file) != 0) ok = false;
+    fclose(file);
+    if (!ok) {
+        remove(APRS_REACH_TMP_PATH);
+        return false;
+    }
+    remove(APRS_REACH_PATH);
+    if (rename(APRS_REACH_TMP_PATH, APRS_REACH_PATH) != 0) {
+        remove(APRS_REACH_TMP_PATH);
+        return false;
+    }
+    (void)mosaico_nand_storage_reclaim();
+    return true;
+}
+
+static void aprs_reach_load(void)
+{
+    if (s_aprs_reach_loaded) return;
+    s_aprs_reach = heap_caps_calloc(APRS_REACH_MAX, sizeof(*s_aprs_reach),
+                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_aprs_reach_count = 0;
+    if (!s_aprs_reach) {
+        ESP_LOGW(TAG, "APRS reachability cache allocation failed");
+        s_aprs_reach_loaded = true;
+        return;
+    }
+    if (aprs_nand_ready()) {
+        FILE *file = fopen(APRS_REACH_PATH, "rb");
+        if (file) {
+            aprs_reach_header_t header = {0};
+            if (fread(&header, 1, sizeof(header), file) == sizeof(header) &&
+                    header.magic == APRS_REACH_MAGIC &&
+                    header.version == APRS_REACH_VERSION &&
+                    header.count <= APRS_REACH_MAX) {
+                for (uint32_t i = 0; i < header.count; ++i) {
+                    aprs_reach_entry_t entry = {0};
+                    if (fread(&entry, 1, sizeof(entry), file) != sizeof(entry)) break;
+                    entry.callsign[sizeof(entry.callsign) - 1] = '\0';
+                    entry.rig[sizeof(entry.rig) - 1] = '\0';
+                    entry.antenna[sizeof(entry.antenna) - 1] = '\0';
+                    if (!entry.callsign[0] || (!entry.rig[0] && !entry.antenna[0])) continue;
+                    size_t existing = s_aprs_reach_count;
+                    for (size_t j = 0; j < s_aprs_reach_count; ++j) {
+                        if (aprs_callsign_equal_ci(s_aprs_reach[j].callsign, entry.callsign)) {
+                            existing = j;
+                            break;
+                        }
+                    }
+                    if (existing < s_aprs_reach_count) {
+                        if (entry.updated_unix >= s_aprs_reach[existing].updated_unix)
+                            s_aprs_reach[existing] = entry;
+                    } else if (s_aprs_reach_count < APRS_REACH_MAX) {
+                        s_aprs_reach[s_aprs_reach_count++] = entry;
+                    }
+                }
+            }
+            fclose(file);
+        }
+    }
+    s_aprs_reach_loaded = true;
+    ESP_LOGI(TAG, "APRS reachability cache loaded: %u entries",
+             (unsigned)s_aprs_reach_count);
+}
+
+static void aprs_reach_update(const char *callsign, const char *rig, const char *antenna)
+{
+    if (!s_aprs_reach || !callsign || !callsign[0]) return;
+    if ((!rig || !rig[0]) && (!antenna || !antenna[0])) return;
+    char normalized[24] = {0};
+    aprs_normalize_callsign(callsign, normalized, sizeof(normalized));
+    if (!normalized[0]) return;
+
+    const int64_t now = (int64_t)time(NULL);
+    bool changed = false;
+    bool accepted = false;
+    aprs_reach_entry_t *snapshot = NULL;
+    size_t count = 0;
+    lock_media();
+    size_t index = s_aprs_reach_count;
+    for (size_t i = 0; i < s_aprs_reach_count; ++i) {
+        if (strcmp(s_aprs_reach[i].callsign, normalized) == 0) {
+            index = i;
+            break;
+        }
+    }
+    if (index == s_aprs_reach_count) {
+        if (s_aprs_reach_count >= APRS_REACH_MAX) {
+            index = 0;
+            for (size_t i = 1; i < s_aprs_reach_count; ++i) {
+                if (s_aprs_reach[i].updated_unix <
+                        s_aprs_reach[index].updated_unix) {
+                    index = i;
+                }
+            }
+        } else {
+            index = s_aprs_reach_count++;
+        }
+        memset(&s_aprs_reach[index], 0, sizeof(s_aprs_reach[index]));
+        copy_text(s_aprs_reach[index].callsign,
+                  sizeof(s_aprs_reach[index].callsign), normalized);
+        if (rig && rig[0])
+            copy_text(s_aprs_reach[index].rig, sizeof(s_aprs_reach[index].rig), rig);
+        if (antenna && antenna[0])
+            copy_text(s_aprs_reach[index].antenna,
+                      sizeof(s_aprs_reach[index].antenna), antenna);
+        s_aprs_reach[index].updated_unix = now;
+        changed = true;
+        accepted = true;
+    } else {
+        aprs_reach_entry_t *entry = &s_aprs_reach[index];
+        if (rig && rig[0] && !entry->rig[0]) {
+            copy_text(entry->rig, sizeof(entry->rig), rig);
+            changed = true;
+            accepted = true;
+        }
+        if (antenna && antenna[0] && !entry->antenna[0]) {
+            copy_text(entry->antenna, sizeof(entry->antenna), antenna);
+            changed = true;
+            accepted = true;
+        }
+        if (!accepted &&
+                now > entry->updated_unix + APRS_REACH_UPDATE_INTERVAL_SEC) {
+            const bool rig_differs =
+                rig && rig[0] && strcmp(entry->rig, rig) != 0;
+            const bool antenna_differs =
+                antenna && antenna[0] && strcmp(entry->antenna, antenna) != 0;
+            if (rig_differs) {
+                copy_text(entry->rig, sizeof(entry->rig), rig);
+                changed = true;
+            }
+            if (antenna_differs) {
+                copy_text(entry->antenna, sizeof(entry->antenna), antenna);
+                changed = true;
+            }
+            entry->updated_unix = now;
+            accepted = true;
+        }
+    }
+    if (accepted) aprs_reach_apply_to_view_locked(&s_media.fmo.view, true);
+    if (changed) {
+        count = s_aprs_reach_count;
+        snapshot = heap_caps_malloc(count * sizeof(*snapshot),
+                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (snapshot) memcpy(snapshot, s_aprs_reach, count * sizeof(*snapshot));
+    }
+    unlock_media();
+    if (snapshot) {
+        (void)aprs_reach_write_file(snapshot, count);
+        heap_caps_free(snapshot);
+    }
+    if (changed) {
+        ESP_LOGI(TAG, "APRS BEACON %s: RIG=%s ANT/QTH=%s", normalized,
+                 rig ? rig : "", antenna ? antenna : "");
+    }
+}
+
+static bool aprs_send_all(int fd, const char *data, size_t length)
+{
+    size_t sent = 0;
+    while (sent < length) {
+        const int result = send(fd, data + sent, length - sent, 0);
+        if (result <= 0) return false;
+        sent += (size_t)result;
+    }
+    return true;
+}
+
+static int aprs_is_connect(char *host_out, size_t host_capacity)
+{
+    struct addrinfo hints = {0};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    char port[8];
+    snprintf(port, sizeof(port), "%d", APRS_IS_PORT);
+    for (size_t i = 0; i < sizeof(s_aprs_is_hosts) / sizeof(s_aprs_is_hosts[0]); ++i) {
+        struct addrinfo *results = NULL;
+        if (getaddrinfo(s_aprs_is_hosts[i], port, &hints, &results) != 0) continue;
+        for (struct addrinfo *addr = results; addr; addr = addr->ai_next) {
+            const int fd = socket(addr->ai_family, addr->ai_socktype, addr->ai_protocol);
+            if (fd < 0) continue;
+            if (connect(fd, addr->ai_addr, addr->ai_addrlen) == 0) {
+                freeaddrinfo(results);
+                if (host_out && host_capacity)
+                    copy_text(host_out, host_capacity, s_aprs_is_hosts[i]);
+                return fd;
+            }
+            close(fd);
+        }
+        freeaddrinfo(results);
+    }
+    return -1;
+}
+
+static void aprs_handle_line(const char *line)
+{
+    if (!line || !line[0]) return;
+    if (line[0] == '#') {
+        if (strncmp(line, "# logresp", 9) == 0)
+            ESP_LOGI(TAG, "APRS-IS %s", line);
+        return;
+    }
+    char callsign[24] = {0};
+    char rig[48] = {0};
+    char antenna[48] = {0};
+    if (!ham_fmo_parse_aprs_beacon(line, callsign, sizeof(callsign),
+                                   rig, sizeof(rig), antenna, sizeof(antenna)))
+        return;
+    aprs_reach_update(callsign, rig, antenna);
+}
+
+static void aprs_is_session(int fd, const char *owner)
+{
+    char line[APRS_IS_LINE_MAX];
+    size_t used = 0;
+    bool overflow = false;
+    for (;;) {
+        bool connected = false;
+        char current_owner[24] = {0};
+        lock_media();
+        connected = s_media.network.connected;
+        aprs_normalize_callsign(s_media.fmo.view.owner_callsign,
+                                current_owner, sizeof(current_owner));
+        unlock_media();
+        if (!connected || strcmp(current_owner, owner) != 0) break;
+
+        fd_set read_set;
+        FD_ZERO(&read_set);
+        FD_SET(fd, &read_set);
+        struct timeval timeout = { .tv_sec = 10, .tv_usec = 0 };
+        const int ready = select(fd + 1, &read_set, NULL, NULL, &timeout);
+        if (ready < 0) break;
+        if (ready == 0) {
+            if (!aprs_send_all(fd, "# keepalive\r\n", 13)) break;
+            continue;
+        }
+        char chunk[512];
+        const int received = recv(fd, chunk, sizeof(chunk), 0);
+        if (received <= 0) break;
+        for (int i = 0; i < received; ++i) {
+            const char ch = chunk[i];
+            if (ch == '\n') {
+                if (!overflow) {
+                    while (used > 0 && line[used - 1] == '\r') used--;
+                    line[used] = '\0';
+                    aprs_handle_line(line);
+                }
+                used = 0;
+                overflow = false;
+            } else if (!overflow) {
+                if (used + 1 < sizeof(line)) line[used++] = ch;
+                else overflow = true;
+            }
+        }
+    }
+}
+
+static void aprs_is_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        char owner[24] = {0};
+        bool connected = false;
+        lock_media();
+        connected = s_media.network.connected;
+        aprs_normalize_callsign(s_media.fmo.view.owner_callsign, owner, sizeof(owner));
+        unlock_media();
+        if (!connected || !owner[0]) {
+            vTaskDelay(pdMS_TO_TICKS(3000));
+            continue;
+        }
+        char host[64] = {0};
+        const int fd = aprs_is_connect(host, sizeof(host));
+        if (fd < 0) {
+            ESP_LOGW(TAG, "APRS-IS connect failed; retry in 30s");
+            vTaskDelay(pdMS_TO_TICKS(30000));
+            continue;
+        }
+        char login[192];
+        snprintf(login, sizeof(login),
+                 "user %s pass -1 vers MosaicoHAM 1.0 filter u/APFMO4\r\n", owner);
+        if (aprs_send_all(fd, login, strlen(login))) {
+            ESP_LOGI(TAG, "APRS-IS connected: %s", host);
+            aprs_is_session(fd, owner);
+        }
+        close(fd);
+        ESP_LOGW(TAG, "APRS-IS disconnected; retry in 10s");
+        vTaskDelay(pdMS_TO_TICKS(10000));
+    }
+}
+
+static bool aprs_reach_start(void)
+{
+    if (s_aprs_is_task_handle) return true;
+    aprs_reach_load();
+    if (!s_aprs_reach) return false;
+    if (xTaskCreate(aprs_is_task, "aprs_is", 8192, NULL, 2,
+                    &s_aprs_is_task_handle) != pdPASS) {
+        ESP_LOGW(TAG, "APRS-IS task allocation failed");
+        s_aprs_is_task_handle = NULL;
+        return false;
+    }
+    return true;
+}
+
