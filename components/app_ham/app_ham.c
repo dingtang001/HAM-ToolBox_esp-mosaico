@@ -2879,13 +2879,12 @@ static void refresh_fmo(struct app_ham *s)
         fmo_render_popup_count(s, fmo.view.current_callsign,
                                fmo.view.current_qso_count,
                                fmo.view.current_qso_count_known);
-        const char *device = fmo.view.device;
-        const char *antenna = fmo.view.antenna;
-        if (!device[0] && !antenna[0]) {
-            device = "-";
-        }
-        set_text_cached(s, gsp_ham_toolbox_fmo_popup_device_set_text, device);
-        set_text_cached(s, gsp_ham_toolbox_fmo_popup_antenna_set_text, antenna);
+        snprintf(buffer, sizeof(buffer), "手台：%s",
+                 fmo.view.device[0] ? fmo.view.device : "—");
+        set_text_cached(s, gsp_ham_toolbox_fmo_popup_device_set_text, buffer);
+        snprintf(buffer, sizeof(buffer), "天线：%s",
+                 fmo.view.antenna[0] ? fmo.view.antenna : "—");
+        set_text_cached(s, gsp_ham_toolbox_fmo_popup_antenna_set_text, buffer);
     }
 }
 

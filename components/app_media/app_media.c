@@ -738,6 +738,8 @@ static bool fetch_address(double lat, double lon, app_media_address_t *out)
     return true;
 }
 
+#include "media_geo_cache.inc"
+
 static void weather_refresh_now(void)
 {
     double lat;
@@ -792,12 +794,30 @@ static void address_refresh_now(void)
     lon = s_media.weather_lon;
     unlock_media();
 
+    char key[GEO_CACHE_KEY_SIZE] = {0};
+    snprintf(key, sizeof(key), "GPS:%.4f,%.4f", lat, lon);
+    app_media_address_t cached = {0};
+    bool cache_fresh = false;
+    const bool cache_hit = geo_cache_lookup(key, &cached, &cache_fresh);
+    if (cache_hit && cache_fresh) {
+        lock_media();
+        if (fabs(lat - s_media.weather_lat) <= 0.01 &&
+                fabs(lon - s_media.weather_lon) <= 0.01) {
+            s_media.address = cached;
+        }
+        s_media.address_requested_us = esp_timer_get_time();
+        unlock_media();
+        return;
+    }
+
     app_media_address_t address;
     const bool ok = fetch_address(lat, lon, &address);
+    if (ok) (void)geo_cache_put(key, &address);
     lock_media();
-    if (ok && fabs(lat - s_media.weather_lat) <= 0.01 &&
+    if (fabs(lat - s_media.weather_lat) <= 0.01 &&
             fabs(lon - s_media.weather_lon) <= 0.01) {
-        s_media.address = address;
+        if (ok) s_media.address = address;
+        else if (cache_hit) s_media.address = cached;
     }
     s_media.address_requested_us = esp_timer_get_time();
     unlock_media();
@@ -818,9 +838,46 @@ static void fmo_remote_address_refresh_now(void)
     unlock_media();
     if (!key[0]) return;
 
+    app_media_address_t cached = {0};
+    bool cache_fresh = false;
+    const bool cache_hit = geo_cache_lookup(key, &cached, &cache_fresh);
+    if (cache_hit && cache_fresh) {
+        ESP_LOGI(TAG, "FMO remote address cache hit: %s", key);
+        const int64_t requested_us = esp_timer_get_time();
+        lock_media();
+        if (strcmp(key, s_media.fmo.remote_address_key) == 0) {
+            s_media.fmo.remote_address = cached;
+            s_media.fmo.remote_address_requested_us = requested_us;
+            copy_text(s_media.fmo.remote_address_resolved_key,
+                      sizeof(s_media.fmo.remote_address_resolved_key), key);
+            copy_text(s_media.fmo.remote_address_resolved_grid,
+                      sizeof(s_media.fmo.remote_address_resolved_grid), grid);
+        } else {
+            s_media.fmo.remote_address_requested_us = 0;
+        }
+        unlock_media();
+        return;
+    }
+
+    bool coords_ok = has_gps;
+    if (cache_hit && !has_gps) {
+        lat = cached.lat;
+        lon = cached.lon;
+        coords_ok = true;
+    } else if (!has_gps) {
+        coords_ok = ham_grid_to_latlon(grid, &lat, &lon);
+    }
     app_media_address_t address = {0};
-    const bool ok = (has_gps || ham_grid_to_latlon(grid, &lat, &lon)) &&
-                    fetch_address(lat, lon, &address);
+    const bool ok = coords_ok && fetch_address(lat, lon, &address);
+    if (ok) {
+        if (has_gps && grid[0]) {
+            char grid_key[GEO_CACHE_KEY_SIZE] = {0};
+            snprintf(grid_key, sizeof(grid_key), "GRID:%s", grid);
+            (void)geo_cache_put_keys(key, grid_key, &address);
+        } else {
+            (void)geo_cache_put(key, &address);
+        }
+    }
     const int64_t requested_us = esp_timer_get_time();
     lock_media();
     if (strcmp(key, s_media.fmo.remote_address_key) == 0) {
@@ -831,7 +888,7 @@ static void fmo_remote_address_refresh_now(void)
                   sizeof(s_media.fmo.remote_address_resolved_grid), grid);
         if (ok) {
             s_media.fmo.remote_address = address;
-        } else {
+        } else if (!s_media.fmo.remote_address.valid) {
             memset(&s_media.fmo.remote_address, 0, sizeof(s_media.fmo.remote_address));
         }
     } else {
@@ -901,6 +958,8 @@ static void network_worker(void *arg)
         const int64_t space_age_us =
             esp_timer_get_time() - s_media.space_weather_updated_us;
         const int64_t address_elapsed_us = esp_timer_get_time() - s_media.address_requested_us;
+        const bool address_retry_ok =
+            s_media.address_requested_us == 0 || address_elapsed_us > ADDRESS_RETRY_US;
         weather_due = (bits & NET_WEATHER_BIT) || (!s_media.weather.valid && elapsed_us > 60000000LL) ||
                       elapsed_us > (int64_t)WEATHER_REFRESH_MS * 1000;
         space_weather_due = (bits & NET_SPACE_WEATHER_BIT) ||
@@ -911,9 +970,9 @@ static void network_worker(void *arg)
                              space_age_us > (int64_t)SPACE_WEATHER_REFRESH_MS * 1000);
         address_due = (bits & NET_WEATHER_BIT) ||
                       (s_media.address.valid
-                           ? (now - s_media.address.updated_unix >= ADDRESS_REFRESH_SEC)
-                           : (s_media.address_requested_us == 0 ||
-                              address_elapsed_us > ADDRESS_RETRY_US));
+                           ? ((now - s_media.address.updated_unix >= ADDRESS_REFRESH_SEC) &&
+                              address_retry_ok)
+                           : address_retry_ok);
         const int64_t fmo_address_elapsed_us =
             esp_timer_get_time() - s_media.fmo.remote_address_requested_us;
         const bool fmo_remote_ready =
@@ -1610,6 +1669,7 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     fmo_load_saved_host();
     fmo_local_logs_load();
     (void)fmo_store_start();
+    geo_cache_init();
     (void)load_sat_catalog();
     s_media.active = true;
     if (xTaskCreate(media_worker, "media_worker", 8192, NULL, 4, &s_media.worker) != pdPASS) {

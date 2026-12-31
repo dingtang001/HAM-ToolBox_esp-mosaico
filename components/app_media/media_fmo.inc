@@ -12,6 +12,15 @@
 #define FMO_SYNC_PAGE_LIMIT 500
 #define FMO_AUTO_SYNC_SECONDS (3LL * 24LL * 60LL * 60LL)
 #define FMO_PERIODIC_SYNC_US (120LL * 1000000LL)
+#define FMO_COUNTS_PATH "/nand/ham_toolbox/fmo_qso_counts.csv"
+#define FMO_COUNTS_TMP_PATH "/nand/ham_toolbox/fmo_qso_counts.tmp"
+#define FMO_COUNTS_REFRESH_MS 60000
+
+typedef struct {
+    char callsign[24];
+    uint32_t count;
+    int64_t last_timestamp;
+} fmo_count_entry_t;
 
 static ham_fmo_qso_log_t *s_fmo_local_logs;
 static uint32_t s_fmo_local_log_count;
@@ -32,6 +41,12 @@ static ham_fmo_qso_log_t *s_fmo_append_writing;
 static size_t s_fmo_append_pending_count;
 static SemaphoreHandle_t s_fmo_append_signal;
 static TaskHandle_t s_fmo_store_task;
+static ham_fmo_qso_log_t *s_fmo_log_snapshot;
+static fmo_count_entry_t *s_fmo_count_table;
+static size_t s_fmo_count_table_count;
+static uint32_t s_fmo_counts_hash;
+static bool s_fmo_counts_file_written;
+static atomic_bool s_fmo_counts_dirty;
 
 static void *fmo_client_tag(int device, int kind)
 {
@@ -122,6 +137,7 @@ static void fmo_local_log_insert_locked(const ham_fmo_qso_log_t *log)
     }
     s_fmo_local_logs[pos] = *log;
     s_fmo_local_log_count++;
+    atomic_store(&s_fmo_counts_dirty, true);
 }
 
 static bool fmo_local_logs_append_file(const ham_fmo_qso_log_t *logs, size_t count)
@@ -233,11 +249,154 @@ static void fmo_local_logs_load(void)
     unlock_media();
 }
 
+static int fmo_count_log_compare(const void *a, const void *b)
+{
+    const ham_fmo_qso_log_t *la = a;
+    const ham_fmo_qso_log_t *lb = b;
+    const char *pa = la->callsign;
+    const char *pb = lb->callsign;
+    while (*pa && *pb) {
+        const int ca = toupper((unsigned char)*pa);
+        const int cb = toupper((unsigned char)*pb);
+        if (ca != cb) return ca - cb;
+        pa++;
+        pb++;
+    }
+    return toupper((unsigned char)*pa) - toupper((unsigned char)*pb);
+}
+
+static int fmo_count_entry_compare(const void *a, const void *b)
+{
+    const fmo_count_entry_t *ea = a;
+    const fmo_count_entry_t *eb = b;
+    if (ea->count != eb->count) return ea->count < eb->count ? 1 : -1;
+    return strcmp(ea->callsign, eb->callsign);
+}
+
+static uint32_t fmo_counts_hash_compute(const fmo_count_entry_t *entries, size_t count)
+{
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; i < count; ++i) {
+        for (const char *p = entries[i].callsign; *p; ++p) {
+            hash ^= (uint8_t)*p;
+            hash *= 16777619u;
+        }
+        hash ^= entries[i].count;
+        hash *= 16777619u;
+        const uint64_t timestamp = (uint64_t)entries[i].last_timestamp;
+        for (int byte = 0; byte < 8; ++byte) {
+            hash ^= (uint8_t)(timestamp >> (byte * 8));
+            hash *= 16777619u;
+        }
+    }
+    return hash;
+}
+
+static bool fmo_counts_write_file(const fmo_count_entry_t *entries, size_t count)
+{
+    if (!fmo_local_storage_ready()) return false;
+    FILE *file = fopen(FMO_COUNTS_TMP_PATH, "wb");
+    if (!file) return false;
+    bool ok = fputs("callsign,count,last_seen_utc\n", file) >= 0;
+    for (size_t i = 0; i < count && ok; ++i) {
+        char when[24] = "";
+        const time_t timestamp = (time_t)entries[i].last_timestamp;
+        struct tm tm_utc;
+        if (timestamp > 0 && gmtime_r(&timestamp, &tm_utc)) {
+            if (strftime(when, sizeof(when), "%Y-%m-%dT%H:%M:%SZ", &tm_utc) == 0)
+                when[0] = '\0';
+        }
+        if (fprintf(file, "%s,%u,%s\n", entries[i].callsign,
+                    (unsigned)entries[i].count, when) < 0) {
+            ok = false;
+        }
+    }
+    if (fflush(file) != 0) ok = false;
+    fclose(file);
+    if (!ok) {
+        remove(FMO_COUNTS_TMP_PATH);
+        return false;
+    }
+    remove(FMO_COUNTS_PATH);
+    if (rename(FMO_COUNTS_TMP_PATH, FMO_COUNTS_PATH) != 0) {
+        remove(FMO_COUNTS_TMP_PATH);
+        return false;
+    }
+    return true;
+}
+
+static bool fmo_counts_refresh(void)
+{
+    if (!s_fmo_log_snapshot || !s_fmo_count_table) {
+        atomic_store(&s_fmo_counts_dirty, false);
+        return false;
+    }
+    size_t log_count = 0;
+    lock_media();
+    log_count = s_fmo_local_log_count;
+    if (log_count > FMO_LOCAL_LOG_MAX) log_count = FMO_LOCAL_LOG_MAX;
+    if (log_count > 0 && s_fmo_local_logs)
+        memcpy(s_fmo_log_snapshot, s_fmo_local_logs,
+               log_count * sizeof(s_fmo_log_snapshot[0]));
+    unlock_media();
+
+    s_fmo_count_table_count = 0;
+    if (log_count > 0) {
+        qsort(s_fmo_log_snapshot, log_count, sizeof(s_fmo_log_snapshot[0]),
+              fmo_count_log_compare);
+        size_t i = 0;
+        while (i < log_count && s_fmo_count_table_count < FMO_LOCAL_LOG_MAX) {
+            fmo_count_entry_t *entry =
+                &s_fmo_count_table[s_fmo_count_table_count++];
+            memset(entry, 0, sizeof(*entry));
+            copy_text(entry->callsign, sizeof(entry->callsign),
+                      s_fmo_log_snapshot[i].callsign);
+            for (char *p = entry->callsign; *p; ++p)
+                *p = (char)toupper((unsigned char)*p);
+            entry->count = 1;
+            entry->last_timestamp = s_fmo_log_snapshot[i].timestamp;
+            size_t j = i + 1;
+            while (j < log_count &&
+                   fmo_callsign_equal_ci(s_fmo_log_snapshot[j].callsign,
+                                         entry->callsign)) {
+                entry->count++;
+                if (s_fmo_log_snapshot[j].timestamp > entry->last_timestamp)
+                    entry->last_timestamp = s_fmo_log_snapshot[j].timestamp;
+                j++;
+            }
+            i = j;
+        }
+        qsort(s_fmo_count_table, s_fmo_count_table_count,
+              sizeof(s_fmo_count_table[0]), fmo_count_entry_compare);
+    }
+
+    const uint32_t hash =
+        fmo_counts_hash_compute(s_fmo_count_table, s_fmo_count_table_count);
+    if (s_fmo_counts_file_written && hash == s_fmo_counts_hash) {
+        atomic_store(&s_fmo_counts_dirty, false);
+        return false;
+    }
+    bool wrote = false;
+    if (fmo_counts_write_file(s_fmo_count_table, s_fmo_count_table_count)) {
+        s_fmo_counts_hash = hash;
+        s_fmo_counts_file_written = true;
+        wrote = true;
+        ESP_LOGI(TAG, "FMO QSO counts updated: %u callsigns",
+                 (unsigned)s_fmo_count_table_count);
+    } else {
+        s_fmo_counts_file_written = false;
+    }
+    atomic_store(&s_fmo_counts_dirty, false);
+    return wrote;
+}
+
 static void fmo_store_task(void *arg)
 {
     (void)arg;
     for (;;) {
-        if (xSemaphoreTake(s_fmo_append_signal, portMAX_DELAY) != pdTRUE) continue;
+        const TickType_t wait = atomic_load(&s_fmo_counts_dirty)
+                                    ? 0 : pdMS_TO_TICKS(FMO_COUNTS_REFRESH_MS);
+        (void)xSemaphoreTake(s_fmo_append_signal, wait);
         bool wrote_any = false;
         for (;;) {
             ham_fmo_qso_log_t *writing = NULL;
@@ -260,7 +419,8 @@ static void fmo_store_task(void *arg)
                 wrote_any = true;
             }
         }
-        if (wrote_any) (void)mosaico_nand_storage_reclaim();
+        const bool wrote_counts = fmo_counts_refresh();
+        if (wrote_any || wrote_counts) (void)mosaico_nand_storage_reclaim();
     }
 }
 
@@ -280,6 +440,22 @@ static bool fmo_store_start(void)
         ESP_LOGW(TAG, "FMO log store buffer allocation failed");
         return false;
     }
+    s_fmo_log_snapshot = heap_caps_calloc(
+        FMO_LOCAL_LOG_MAX, sizeof(*s_fmo_log_snapshot),
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_fmo_count_table = heap_caps_calloc(
+        FMO_LOCAL_LOG_MAX, sizeof(*s_fmo_count_table),
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_fmo_log_snapshot || !s_fmo_count_table) {
+        if (s_fmo_log_snapshot) heap_caps_free(s_fmo_log_snapshot);
+        if (s_fmo_count_table) heap_caps_free(s_fmo_count_table);
+        s_fmo_log_snapshot = NULL;
+        s_fmo_count_table = NULL;
+        ESP_LOGW(TAG, "FMO count table allocation failed");
+    }
+    s_fmo_counts_hash = 0;
+    s_fmo_counts_file_written = false;
+    atomic_init(&s_fmo_counts_dirty, false);
     s_fmo_append_pending_count = 0;
     s_fmo_append_signal = xSemaphoreCreateBinary();
     if (!s_fmo_append_signal ||
@@ -291,6 +467,10 @@ static bool fmo_store_start(void)
         heap_caps_free(s_fmo_append_writing);
         s_fmo_append_pending = NULL;
         s_fmo_append_writing = NULL;
+        if (s_fmo_log_snapshot) heap_caps_free(s_fmo_log_snapshot);
+        if (s_fmo_count_table) heap_caps_free(s_fmo_count_table);
+        s_fmo_log_snapshot = NULL;
+        s_fmo_count_table = NULL;
         ESP_LOGW(TAG, "FMO log store task allocation failed");
         return false;
     }
@@ -763,7 +943,7 @@ static void fmo_handle_ws_data(int device, bool event_client,
         } else if (was_speaking && !s_media.fmo.view.speaking) {
             fmo_refresh_known_call_count_locked();
         }
-        refresh_host_reachability = s_media.fmo.view.speaking && s_media.fmo.view.is_host &&
+        refresh_host_reachability = s_media.fmo.view.speaking &&
                                     (!s_media.fmo.view.host_device[0] ||
                                      !s_media.fmo.view.host_antenna[0]);
         unlock_media();
@@ -1380,7 +1560,7 @@ void app_media_fmo_request_location(const char *grid, bool has_gps,
     if (has_gps && (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0))
         has_gps = false;
     char key[64] = {0};
-    if (has_gps) snprintf(key, sizeof(key), "GPS:%.6f,%.6f", lat, lon);
+    if (has_gps) snprintf(key, sizeof(key), "GPS:%.4f,%.4f", lat, lon);
     else if (normalized[0]) snprintf(key, sizeof(key), "GRID:%s", normalized);
 
     bool wake = false;
@@ -1397,7 +1577,21 @@ void app_media_fmo_request_location(const char *grid, bool has_gps,
         s_media.fmo.remote_address_lat = has_gps ? lat : 0.0;
         s_media.fmo.remote_address_lon = has_gps ? lon : 0.0;
         memset(&s_media.fmo.remote_address, 0, sizeof(s_media.fmo.remote_address));
-        wake = key[0] != '\0';
+        app_media_address_t cached = {0};
+        bool cache_fresh = false;
+        if (key[0] && geo_cache_lookup_locked(key, &cached, &cache_fresh)) {
+            if (cache_fresh) ESP_LOGI(TAG, "FMO address cache hit: %s", key);
+            s_media.fmo.remote_address = cached;
+            copy_text(s_media.fmo.remote_address_resolved_key,
+                      sizeof(s_media.fmo.remote_address_resolved_key), key);
+            copy_text(s_media.fmo.remote_address_resolved_grid,
+                      sizeof(s_media.fmo.remote_address_resolved_grid), normalized);
+            s_media.fmo.remote_address_requested_us =
+                cache_fresh ? esp_timer_get_time() : 0;
+            wake = !cache_fresh;
+        } else {
+            wake = key[0] != '\0';
+        }
     } else if (key[0] && s_media.fmo.remote_address_requested_us == 0 &&
                !s_media.fmo.remote_address.valid) {
         wake = true;
