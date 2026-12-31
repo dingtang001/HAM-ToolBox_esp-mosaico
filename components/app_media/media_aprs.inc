@@ -96,6 +96,12 @@ static const char *aprs_callsign_ssid(const char *callsign)
     return dash && dash[1] ? dash + 1 : NULL;
 }
 
+static bool aprs_callsign_ssid_is(const char *callsign, const char *ssid)
+{
+    const char *value = aprs_callsign_ssid(callsign);
+    return value && ssid && strcmp(value, ssid) == 0;
+}
+
 static bool aprs_callsign_base_equal(const char *a, const char *b)
 {
     if (!a || !b) return false;
@@ -122,9 +128,15 @@ static unsigned aprs_reach_score(const aprs_reach_entry_t *entry)
 }
 
 static bool aprs_reach_prefer(const aprs_reach_entry_t *candidate,
-                              const aprs_reach_entry_t *current)
+                              const aprs_reach_entry_t *current,
+                              bool prefer_ssid16)
 {
     if (!current) return true;
+    if (prefer_ssid16) {
+        const bool candidate_16 = aprs_callsign_ssid_is(candidate->callsign, "16");
+        const bool current_16 = aprs_callsign_ssid_is(current->callsign, "16");
+        if (candidate_16 != current_16) return candidate_16;
+    }
     if (candidate->fmo_symbol != current->fmo_symbol)
         return candidate->fmo_symbol > current->fmo_symbol;
     if (candidate->updated_unix != current->updated_unix)
@@ -137,13 +149,22 @@ static bool aprs_reach_prefer(const aprs_reach_entry_t *candidate,
            aprs_callsign_ssid(current->callsign) == NULL;
 }
 
-static const aprs_reach_entry_t *aprs_reach_find_locked(const char *callsign)
+static const aprs_reach_entry_t *aprs_reach_find_locked(const char *callsign,
+                                                        bool prefer_ssid16)
 {
     if (!s_aprs_reach || !callsign || !callsign[0]) return NULL;
     char normalized[24] = {0};
     aprs_normalize_callsign(callsign, normalized, sizeof(normalized));
     if (!normalized[0]) return NULL;
     const bool wants_ssid = aprs_callsign_ssid(normalized) != NULL;
+    if (prefer_ssid16) {
+        for (size_t i = 0; i < s_aprs_reach_count; ++i) {
+            if (aprs_callsign_base_equal(s_aprs_reach[i].callsign, normalized) &&
+                    aprs_callsign_ssid_is(s_aprs_reach[i].callsign, "16")) {
+                return &s_aprs_reach[i];
+            }
+        }
+    }
     if (wants_ssid) {
         for (size_t i = 0; i < s_aprs_reach_count; ++i) {
             if (aprs_callsign_equal_ci(s_aprs_reach[i].callsign, normalized))
@@ -155,7 +176,7 @@ static const aprs_reach_entry_t *aprs_reach_find_locked(const char *callsign)
         const aprs_reach_entry_t *entry = &s_aprs_reach[i];
         if (!aprs_callsign_base_equal(entry->callsign, normalized)) continue;
         if (wants_ssid && aprs_callsign_ssid(entry->callsign)) continue;
-        if (aprs_reach_prefer(entry, best)) best = entry;
+        if (aprs_reach_prefer(entry, best, prefer_ssid16)) best = entry;
     }
     return best;
 }
@@ -163,7 +184,10 @@ static const aprs_reach_entry_t *aprs_reach_find_locked(const char *callsign)
 static void aprs_reach_apply_to_view_locked(ham_fmo_view_t *view, bool overwrite)
 {
     if (!view || !view->speaking || !view->current_callsign[0]) return;
-    const aprs_reach_entry_t *entry = aprs_reach_find_locked(view->current_callsign);
+    const bool prefer_ssid16 =
+        view->current_source == HAM_FMO_SOURCE_SOFTWARE;
+    const aprs_reach_entry_t *entry =
+        aprs_reach_find_locked(view->current_callsign, prefer_ssid16);
     if (!entry) return;
     if (entry->rig[0] && (overwrite || !view->device[0]))
         copy_text(view->device, sizeof(view->device), entry->rig);
@@ -905,7 +929,8 @@ static void fmo_map_task(void *arg)
 static void aprs_map_request_current_locked(void)
 {
     if (!s_media.fmo.view.speaking ||
-            !s_media.fmo.view.current_callsign[0]) return;
+            !s_media.fmo.view.current_callsign[0] ||
+            s_media.fmo.view.current_source == HAM_FMO_SOURCE_SOFTWARE) return;
     copy_text(s_fmo_map_pending_call, sizeof(s_fmo_map_pending_call),
               s_media.fmo.view.current_callsign);
     s_fmo_map_requested = true;
