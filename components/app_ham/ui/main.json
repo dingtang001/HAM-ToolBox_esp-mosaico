@@ -4578,6 +4578,23 @@
   {
    "type": "container",
    "parent_name": "root",
+   "name": "pg_fmo_hosts",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480,
+   "bind": "pg_fmo_hosts",
+   "bind_target": "visible",
+   "hidden": true,
+   "bg_color": "#08131B",
+   "dynamic": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "type": "container",
+   "parent_name": "root",
    "name": "pg_fmo_logs",
    "x": 0,
    "y": 0,
@@ -7937,7 +7954,7 @@
    "y": 408,
    "w": 152,
    "h": 40,
-   "text": "编辑主机",
+   "text": "FMO 设备",
    "font_size": 18,
    "bg_color": "#162E3B",
    "fg_color": "#F2F7F8",
@@ -7947,7 +7964,7 @@
     {
      "event": "click",
      "action": "call",
-     "callback": "fmo_edit_host"
+     "callback": "fmo_hosts_open"
     }
    ]
   },
@@ -8349,6 +8366,298 @@
    "dynamic": [
     "text"
    ]
-  }
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "pg_fmo_hosts_back",
+    "x": 24,
+    "y": 24,
+    "w": 76,
+    "h": 42,
+    "text": "< 返回",
+    "font_size": 16,
+    "bg_color": "#162E3B",
+    "fg_color": "#F2F7F8",
+    "radius": 13,
+    "text_align": "center",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "back"
+     }
+    ]
+   },
+   {
+    "type": "label",
+    "parent_name": "pg_fmo_hosts",
+    "name": "pg_fmo_hosts_title",
+    "x": 108,
+    "y": 26,
+    "w": 348,
+    "h": 40,
+    "text": "FMO 设备",
+    "font_size": 20,
+    "fg_color": "#F2F7F8",
+    "text_align": "left"
+   },
+   {
+    "type": "label",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_hosts_hint",
+    "x": 24,
+    "y": 72,
+    "w": 432,
+    "h": 28,
+    "text": "最多 4 台；点设备行编辑主机名，连接时自动补 .local",
+    "font_size": 13,
+    "fg_color": "#8EA7B5",
+    "text_align": "left",
+    "overflow": "ellipsis"
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_host_slot0",
+    "x": 24,
+    "y": 108,
+    "w": 326,
+    "h": 58,
+    "text": "设备 1 · 未设置",
+    "font_size": 16,
+    "bg_color": "#11232F",
+    "fg_color": "#F2F7F8",
+    "radius": 14,
+    "text_align": "left",
+    "overflow": "ellipsis",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_host_slot0"
+     }
+    ],
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_host_primary0",
+    "x": 358,
+    "y": 108,
+    "w": 98,
+    "h": 58,
+    "text": "—",
+    "font_size": 15,
+    "bg_color": "#162E3B",
+    "fg_color": "#51D6C4",
+    "radius": 14,
+    "text_align": "center",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_host_primary0"
+     }
+    ],
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_host_slot1",
+    "x": 24,
+    "y": 174,
+    "w": 326,
+    "h": 58,
+    "text": "设备 2 · 未设置",
+    "font_size": 16,
+    "bg_color": "#11232F",
+    "fg_color": "#F2F7F8",
+    "radius": 14,
+    "text_align": "left",
+    "overflow": "ellipsis",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_host_slot1"
+     }
+    ],
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_host_primary1",
+    "x": 358,
+    "y": 174,
+    "w": 98,
+    "h": 58,
+    "text": "—",
+    "font_size": 15,
+    "bg_color": "#162E3B",
+    "fg_color": "#51D6C4",
+    "radius": 14,
+    "text_align": "center",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_host_primary1"
+     }
+    ],
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_host_slot2",
+    "x": 24,
+    "y": 240,
+    "w": 326,
+    "h": 58,
+    "text": "设备 3 · 未设置",
+    "font_size": 16,
+    "bg_color": "#11232F",
+    "fg_color": "#F2F7F8",
+    "radius": 14,
+    "text_align": "left",
+    "overflow": "ellipsis",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_host_slot2"
+     }
+    ],
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_host_primary2",
+    "x": 358,
+    "y": 240,
+    "w": 98,
+    "h": 58,
+    "text": "—",
+    "font_size": 15,
+    "bg_color": "#162E3B",
+    "fg_color": "#51D6C4",
+    "radius": 14,
+    "text_align": "center",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_host_primary2"
+     }
+    ],
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_host_slot3",
+    "x": 24,
+    "y": 306,
+    "w": 326,
+    "h": 58,
+    "text": "设备 4 · 未设置",
+    "font_size": 16,
+    "bg_color": "#11232F",
+    "fg_color": "#F2F7F8",
+    "radius": 14,
+    "text_align": "left",
+    "overflow": "ellipsis",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_host_slot3"
+     }
+    ],
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "button",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_host_primary3",
+    "x": 358,
+    "y": 306,
+    "w": 98,
+    "h": 58,
+    "text": "—",
+    "font_size": 15,
+    "bg_color": "#162E3B",
+    "fg_color": "#51D6C4",
+    "radius": 14,
+    "text_align": "center",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_host_primary3"
+     }
+    ],
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "label",
+    "parent_name": "pg_fmo_hosts",
+    "name": "fmo_hosts_status",
+    "x": 24,
+    "y": 382,
+    "w": 432,
+    "h": 72,
+    "text": "尚未设置 FMO 设备",
+    "font_size": 14,
+    "fg_color": "#8EA7B5",
+    "text_align": "left",
+    "overflow": "clip",
+    "dynamic": [
+     "text"
+    ]
+   },
+   {
+    "type": "button",
+    "parent_name": "fmo_pick_panel",
+    "name": "fmo_pick_devices",
+    "x": 272,
+    "y": 344,
+    "w": 144,
+    "h": 38,
+    "text": "FMO 设备",
+    "font_size": 16,
+    "bg_color": "#162E3B",
+    "fg_color": "#F2F7F8",
+    "radius": 12,
+    "text_align": "center",
+    "events": [
+     {
+      "event": "click",
+      "action": "call",
+      "callback": "fmo_hosts_open"
+     }
+    ]
+   }
  ]
 }

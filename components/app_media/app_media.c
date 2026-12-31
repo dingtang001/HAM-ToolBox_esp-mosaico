@@ -94,6 +94,7 @@ typedef enum {
     MEDIA_CMD_FMO_LOG_PAGE,
     MEDIA_CMD_FMO_FULL_SYNC,
     MEDIA_CMD_FMO_PRIMARY_NEXT,
+    MEDIA_CMD_FMO_SET_PRIMARY,
     MEDIA_CMD_FMO_SET_STATION,
 } media_cmd_type_t;
 
@@ -1409,6 +1410,9 @@ static void handle_command(media_cmd_t *cmd)
     case MEDIA_CMD_FMO_PRIMARY_NEXT:
         fmo_cycle_primary_now();
         break;
+    case MEDIA_CMD_FMO_SET_PRIMARY:
+        fmo_set_primary_now(cmd->value);
+        break;
     case MEDIA_CMD_FMO_SET_STATION:
         if (cmd->value >= 0) {
             int primary = 0;
@@ -1605,6 +1609,7 @@ esp_err_t app_media_start(const char *wifi_ssid, const char *wifi_password)
     atomic_init(&s_media.fmo_audio_running, false);
     fmo_load_saved_host();
     fmo_local_logs_load();
+    (void)fmo_store_start();
     (void)load_sat_catalog();
     s_media.active = true;
     if (xTaskCreate(media_worker, "media_worker", 8192, NULL, 4, &s_media.worker) != pdPASS) {

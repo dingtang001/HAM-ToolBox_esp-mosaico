@@ -14,7 +14,7 @@
 | CW 收发 | ASCII/数字/常用标点摩尔斯编码；点击输入框打开 480×480 九宫格键盘（字母/数字切换、连按换字母）；重置清空、确认与呼号常用模板；交互模块左键输入点、右键输入划；扬声器自动键发报、麦克风 Goertzel 音调解码与自适应 WPM。 |
 | 卫星跟踪 | 内置 17,015 颗 active 卫星快照并每日更新；按名称或 NORAD 编号检索并加入最多 32 颗关注列表。默认 3D 轨道页优先绘制关注卫星并高亮当前卫星；中央区域下滑进入关注列表，按到达头顶的时间排序；点击卫星进入方位、仰角、三次过境与频率详情页。 |
 | SSTV 收发 | 默认 Robot36、320×240 RGB565、8 kHz；接收时同步把原始音频保存为 NAND WAV，可用“重解录音”重新解码修正；可调用 ESP-Mosaico 摄像头取图并预览，扬声器发射摄像头/接收图或内置测试图案。 |
-| FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议；支持登记最多 4 台 FMO 主机（`.local` 域名仅保存前缀，连接时自动补回 `.local`），可切换主备；每台连接 `/events` 与 `/ws`，只有主设备驱动主页、弹窗和语音。主页显示居中大呼号、`★ 次数`/`NEW`、远端地址、罗盘距离/方位和当前服务器卡片；服务器选择层提供“收藏 / 活跃 / 全部”标签。呼号颜色由 AI Passport `P-`/`P.` 前缀（蓝色）、语音消息头 `vendor`（硬件橙色、软件白色）以及无 `vendor` 时的 Maidenhead 网格回退规则动态判定，不写死呼号；本机呼号从 `user/getInfo` 获取并自动过滤。呼入弹出层保留，新呼号立即替换，呼叫停止或点击弹窗后收起；已移除主页“报文”按钮和原始报文窗口。主设备连接 `/audio`（8 kHz PCM16 单声道），开机默认静音；双击呼号切换静音/发声，FMO 页左侧纵向滑动调节 0–100% 音量，静音时不打开扬声器。通联日志保存在 NAND，开机同步近三天、每 120 秒检查增量，并提供手动全量同步；按规范化呼号 + UTC 日期去重，`P-`/`P.` 去前缀后参与显示、匹配与本地通联次数统计。 |
+| FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议；支持登记最多 4 台 FMO 主机（`.local` 域名仅保存前缀，连接时自动补回 `.local`），可切换主备；每台连接 `/events` 与 `/ws`，只有主设备驱动主页、弹窗和语音。FMO 服务器页底部或服务器切换弹窗的“FMO 设备”入口可分别编辑各设备并点“设为主”切换主备。主页显示居中大呼号、`★ 次数`/`NEW`、远端地址、罗盘距离/方位和当前服务器卡片；服务器选择层提供“收藏 / 活跃 / 全部”标签。呼号颜色由 AI Passport `P-`/`P.` 前缀（蓝色）、语音消息头 `vendor`（硬件橙色、软件白色）以及无 `vendor` 时的 Maidenhead 网格回退规则动态判定，不写死呼号；本机呼号从 `user/getInfo` 获取并自动过滤。呼入弹出层保留，新呼号立即替换，呼叫停止或点击弹窗后收起；已移除主页“报文”按钮和原始报文窗口。主设备连接 `/audio`（8 kHz PCM16 单声道），开机默认静音；双击呼号切换静音/发声，FMO 页左侧纵向滑动调节 0–100% 音量，静音时不打开扬声器。通联日志保存在 NAND，开机同步近三天、每 120 秒检查增量，并提供手动全量同步；按规范化呼号 + UTC 日期去重，`P-`/`P.` 去前缀后参与显示、匹配与本地通联次数统计。 |
 
 页面通过板载 BMI270 的重力方向保持朝上，并用陀螺仪抑制移动过程中的误切换，支持 0/90/180/270 度自动旋转和触摸方向同步；关闭了左右倾斜/甩动翻页。菜单只显示“电磁环境、设置、模考、CW 收发、卫星、SSTV、FMO”七个大字号入口，去掉了广播、标题说明、返回按钮、底部描述和主页/菜单 dock。首页去除 IP 文字，时间放大并水平居中，天气卡片扩展到安全区底部；点击天气卡片进入详情页，左滑返回首页。界面按 Mosaico 480×480 圆角 AMOLED 可见区域和 BSP 示例的 28 px 安全边距布置内容。首页左滑进入菜单，菜单右滑回首页；进入子功能后，从左向右滑动返回菜单。屏幕左侧纵向滑动调整音量，右侧纵向滑动调整亮度，默认亮度由交互模块 LDR 光感自动映射；FMO/卫星子页面中央纵向滑动用于翻页。
 
@@ -41,7 +41,7 @@
 
 参考实现：<https://github.com/54dashayu/esp32-fmo-companion>
 
-在“FMO 监控 → 编辑主机”填写局域网 FMO 主机的 IP 或域名，支持逗号/分号/空格分隔的多台主机（最多 4 台，可带端口，可粘贴 http/https/ws URL）。以 `.local` 结尾的 mDNS 名称仅登记前缀（例如 `fmo1.local` 保存为 `fmo1`），连接时自动补回 `.local`。应用为每台设备连接：
+在“FMO 服务器 → FMO 设备”（或服务器切换弹窗中的“FMO 设备”）进入设备页，可分别编辑最多 4 台设备的 IP 或域名，点右侧“主设备/设为主”切换主备；局域网配置页仍支持逗号/分号/空格分隔的多台主机（可带端口，可粘贴 http/https/ws URL）。以 `.local` 结尾的 mDNS 名称仅登记前缀（例如 `fmo1.local` 保存为 `fmo1`），连接时自动补回 `.local`。应用为每台设备连接：
 
 ~~~text
 ws://<host>/events
@@ -51,7 +51,7 @@ ws://<primary>/audio
 
 解析 qso/callsign、station/getCurrentResponse、station/getListResponse、station/getPinnedListResponse、station/getActiveListResponse、station/setCurrentResponse、config/getUserPhyDeviceNameResponse、config/getUserPhyFreqResponse、config/getUserPhyAntResponse、config/getUserPhyAntHeightResponse、user/getInfoResponse 和 qso/getListResponse。连接 `/ws` 后发送 `user/getInfo`，以 `getInfoResponse.callsign` 作为本机呼号过滤本机事件和日志，不写死呼号。主备可切换，只有主设备驱动主页、弹窗和语音；`/audio` 为 8 kHz、PCM16 LE 单声道。开机默认静音，静音时丢弃语音缓冲且不打开扬声器；双击 FMO 主页呼号切换静音/发声，左侧纵向滑动按位置映射 0–100% 音量（底部 0、顶部 100%），与电台/CW/SSTV 语音互斥。
 
-通联日志保存在 NAND `/nand/ham_toolbox/fmo_qso.bin`（最多 4096 条，每条 48 字节）；按“规范化呼号 + UTC 日期”去重，不按 `logId`；`P-`、`P.` 前缀统一去前缀作为普通呼号用于显示、匹配、日志和本地通联次数统计。开机自动同步近三天，每 120 秒检查增量并只追加新增记录；日志页提供“全量同步”，遍历所有已连接设备。当前呼号出现时直接由本地日志统计通联次数，尚未确认显示 `...`，无记录显示 `NEW`。
+通联日志保存在 NAND `/nand/ham_toolbox/fmo_qso.bin`（最多 4096 条，每条 48 字节）；按“规范化呼号 + UTC 日期”去重，不按 `logId`；`P-`、`P.` 前缀统一去前缀作为普通呼号用于显示、匹配、日志和本地通联次数统计。开机自动同步近三天，每 120 秒检查增量并只追加新增记录；日志页提供“全量同步”，遍历所有已连接设备。WebSocket 回调只把新增记录放入 PSRAM 队列，由独立的 `fmo_store` 任务（8192 字节栈）完成 LittleFS/NAND 写入与回收，避免在 4 KB WebSocket 任务栈中做文件系统操作。当前呼号出现时直接由本地日志统计通联次数，尚未确认显示 `...`，无记录显示 `NEW`。
 
 当前 FMO 4.3.5 的 `/events` 呼号事件实测只携带 `callsign`、`grid`、`isSpeaking`、`isHost`、`crossServer`，没有 GPS 经纬度或远端设备字段；解析器仍会优先提取 `latitude/longitude`、`lat/lon/lng` 及 `gps/location/position/coordinates` 子对象，若存在 GPS 则先用 GPS 反查省/市/区县，没有 GPS 才回退到 Maidenhead 网格反查（BigDataCloud），缓存结果；地址未返回时先显示网格，过长地址在固定视口内横向循环滚动。`/ws` 的本地配置响应用于读取 FMO 硬件设备信息，`getCordinateResponse` 是本机 FMO 硬件坐标，不用于远端呼号地址。设备上已移除“报文”按钮和原始报文窗口。
 
@@ -93,7 +93,8 @@ python mosaico.py project sim --project projects\ham_toolbox --headless --durati
 
 运行期中文需要传入动态字体。项目自带以下有界场景：
 
-- tools/sim_fmo_ui.json：FMO 多主机、弹出层点击收起、开机默认静音、双击呼号切换静音/音量、收藏/活跃/全部标签
+- tools/sim_fmo_hosts.json：FMO 设备页添加 fmo1/fmo2、主备切换、从服务器弹窗进入设备页
+- tools/sim_fmo_ui.json：弹出层点击收起、开机默认静音、双击呼号切换静音/音量、收藏/活跃/全部标签
 - tools/sim_emenv.json：电磁环境概览与 HF 波段页
 - tools/sim_satellite.json / tools/sim_satellite_3d.json：卫星检索、键盘输入与 3D 轨道
 - tools/sim_home_weather.json：主页天气详情与左滑返回
@@ -121,7 +122,7 @@ Wi‑Fi 默认读取 Vibe Mode 共享配置；若通过局域网配置页重新�
 
 - 固件目标 esp32s31 完整编译通过。
 - 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、题目数量与答案、FMO JSON/收藏排序/活跃列表/来源与网格规则、语音消息头 CRC32 与 `vendor` 来源区间、`user/getInfoResponse` 本机呼号过滤、GPS 字段提取、`P.`/`P-` 前缀规范化、空间天气 XML 与短波条件、17,015 颗目录检索及 ISS 过境计算、四向重力姿态映射。
-- GSP 原生模拟器场景通过：`fmo_mute_sim` 验证 FMO 开机默认显示“当前呼号 · 静音”，双击呼号切换为“当前呼号 · 音量 65%”，再次双击恢复“静音”，同时覆盖弹出层点击收起、8 向罗盘、服务器卡片及收藏/活跃/全部标签；`emenv_sim` 验证电磁环境概览与 HF 波段页。
-- 最新 esp32s31 固件已构建：`ham_toolbox.bin` 为 9,197,072 字节，`ui_apps.bin` 为 1,001,040 字节，低于 1 MiB 分区上限；构建只保留既有 `svc_sstv_pixels` 未使用与分区提示。
+- GSP 原生模拟器场景通过：`fmo_hosts_sim` 验证 FMO 设备页添加 fmo1/fmo2、主备切换及服务器弹窗入口；`fmo_mute_sim` 验证 FMO 开机默认显示“当前呼号 · 静音”，双击呼号切换为“当前呼号 · 音量 65%”，再次双击恢复“静音”，同时覆盖弹出层点击收起、8 向罗盘、服务器卡片及收藏/活跃/全部标签；`emenv_sim` 验证电磁环境概览与 HF 波段页。
+- 最新 esp32s31 固件已构建并刷入：`ham_toolbox.bin` 为 9,200,416 字节，`ui_apps.bin` 为 1,011,152 字节，低于 1 MiB 分区上限；构建只保留既有 `svc_sstv_pixels` 未使用与分区提示。
 - 互动模块已改用官方 `mosaico_interact` 驱动，启动时清空 6 颗 WS2812 并将模块 LED 输出亮度固定为 0，按键/Dot-Dash 与 LDR 自动亮度继续工作；亮度命令改由 GSP 渲染线程串行写入 CO5300，避免与屏幕刷新争用 SPI 总线。
-- 仍需真机复测：含 FMO 默认静音的最新固件尚未写入设备（设备当前 USB 离线），待重新接入后验证 FMO `/audio` 取消静音播放、主备切换与长期稳定性；其余待验收项包括 BMI270 实体转向后的面板/触摸跟随、摄像头实际取帧效果、SSTV 射频链路、LDR 亮度肉眼观感、实体手指横向/纵向手势和 UART NMEA 外设。
+- 真机已刷入含 FMO 默认静音与 `fmo_store` 落盘任务的固件并稳定运行（Boot ID `2645160173181973726`，运行超过 270 秒、`crash_count=0`）；启动后 FMO `/events`、`/ws`、`/audio` 通道已建立，自动同步运行未再触发之前的 WebSocket 栈溢出重启。仍需实体手指复验主页面“全量同步”按钮与取消静音播放，以及 BMI270 实体转向后的触摸跟随、摄像头实际取帧效果、SSTV 射频链路、LDR 亮度肉眼观感、实体手指横向/纵向手势和 UART NMEA 外设。

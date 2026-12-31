@@ -64,7 +64,7 @@ enum {
     PG_HOME = 0, PG_MENU, PG_RADIO, PG_SETTINGS, PG_EXAM, PG_EXAM_QUIZ,
     PG_SHORTWAVE, PG_CW, PG_SAT, PG_SAT_LIST, PG_SAT_DETAIL, PG_SAT_SEARCH,
     PG_SSTV, PG_FMO, PG_KEYBOARD,
-    PG_CW_KEYBOARD, PG_SHORTWAVE_DETAIL, PG_FMO_SERVERS, PG_FMO_LOGS,
+    PG_CW_KEYBOARD, PG_SHORTWAVE_DETAIL, PG_FMO_SERVERS, PG_FMO_HOSTS, PG_FMO_LOGS,
     PG_WEATHER_DETAIL, PG_COUNT
 };
 enum { KB_URL = 0, KB_CW, KB_SAT_SEARCH, KB_FMO_HOST };
@@ -84,7 +84,8 @@ static const ham_vis_fn_t s_page_vis[PG_COUNT] = {
     gsp_ham_toolbox_pg_sstv_set_visible, gsp_ham_toolbox_pg_fmo_set_visible,
     gsp_ham_toolbox_pg_keyboard_set_visible, gsp_ham_toolbox_pg_cw_keyboard_set_visible,
     gsp_ham_toolbox_pg_shortwave_detail_set_visible,
-    gsp_ham_toolbox_pg_fmo_servers_set_visible, gsp_ham_toolbox_pg_fmo_logs_set_visible,
+    gsp_ham_toolbox_pg_fmo_servers_set_visible, gsp_ham_toolbox_pg_fmo_hosts_set_visible,
+    gsp_ham_toolbox_pg_fmo_logs_set_visible,
     gsp_ham_toolbox_pg_weather_detail_set_visible,
 };
 
@@ -98,7 +99,8 @@ static const gsp_component_key_t s_page_keys[PG_COUNT] = {
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SSTV, GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_KEYBOARD, GSP_HAM_TOOLBOX_OBJ_KEY_PG_CW_KEYBOARD,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_SHORTWAVE_DETAIL,
-    GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_SERVERS, GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_LOGS,
+    GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_SERVERS, GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_HOSTS,
+    GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_LOGS,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_WEATHER_DETAIL,
 };
 
@@ -208,6 +210,7 @@ struct app_ham {
     uint32_t fmo_voice_last_tap_ms;
     bool fmo_popup_visible, fmo_server_popup_open;
     unsigned fmo_picker_tab;
+    int fmo_host_slot;
     void *fmo_scroll_timer;
     int search_offset;
     size_t search_total;
@@ -866,23 +869,70 @@ static void svc_fmo_set_host(struct app_ham *s, const char *host)
 #ifdef ESP_PLATFORM
     (void)s; app_media_fmo_set_host(host);
 #else
-    char normalized[64] = {0};
-    copy_text(normalized, sizeof(normalized), host);
-    size_t length = strlen(normalized);
-    if (length > 6 && strcmp(normalized + length - 6, ".local") == 0)
-        normalized[length - 6] = '\0';
-    copy_text(s->sim_fmo_host, sizeof(s->sim_fmo_host), normalized);
-    copy_text(s->sim_fmo.host, sizeof(s->sim_fmo.host), normalized);
-    s->sim_fmo.host_count = normalized[0] ? 1 : 0;
-    s->sim_fmo.primary_index = 0;
-    if (normalized[0]) {
-        copy_text(s->sim_fmo.hosts[0], sizeof(s->sim_fmo.hosts[0]), normalized);
-        copy_text(s->sim_fmo.primary_host, sizeof(s->sim_fmo.primary_host), normalized);
-    } else {
-        s->sim_fmo.hosts[0][0] = '\0';
-        s->sim_fmo.primary_host[0] = '\0';
+    char normalized[192] = {0};
+    char previous_primary[40] = {0};
+    copy_text(previous_primary, sizeof(previous_primary), s->sim_fmo.primary_host);
+    memset(s->sim_fmo.hosts, 0, sizeof(s->sim_fmo.hosts));
+    s->sim_fmo.host_count = 0;
+    const char *p = host ? host : "";
+    while (*p) {
+        while (*p == ',' || *p == ';' || *p == ' ' || *p == '\t' || *p == '\n') p++;
+        if (!*p) break;
+        char token[40] = {0};
+        size_t length = 0;
+        while (*p && *p != ',' && *p != ';' && *p != ' ' && *p != '\t' && *p != '\n') {
+            if (length + 1 < sizeof(token)) token[length++] = *p;
+            p++;
+        }
+        token[length] = '\0';
+        const char *prefixes[] = {"http://", "https://", "ws://", "wss://"};
+        for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i) {
+            const size_t plen = strlen(prefixes[i]);
+            if (strncmp(token, prefixes[i], plen) == 0) {
+                memmove(token, token + plen, strlen(token + plen) + 1);
+                break;
+            }
+        }
+        char *slash = strchr(token, '/');
+        if (slash) *slash = '\0';
+        length = strlen(token);
+        while (length > 0 && (token[length - 1] == ' ' || token[length - 1] == '\t'))
+            token[--length] = '\0';
+        for (size_t i = 0; i < length; ++i)
+            token[i] = (char)tolower((unsigned char)token[i]);
+        if (length > 6 && strcmp(token + length - 6, ".local") == 0)
+            token[length - 6] = '\0';
+        if (!token[0]) continue;
+        bool duplicate = false;
+        for (int i = 0; i < s->sim_fmo.host_count; ++i) {
+            if (strcmp(s->sim_fmo.hosts[i], token) == 0) duplicate = true;
+        }
+        if (duplicate || s->sim_fmo.host_count >= APP_MEDIA_FMO_MAX_HOSTS) continue;
+        copy_text(s->sim_fmo.hosts[s->sim_fmo.host_count++],
+                  sizeof(s->sim_fmo.hosts[0]), token);
     }
-    s->sim_fmo.configured = host[0] != '\0';
+    size_t used = 0;
+    for (int i = 0; i < s->sim_fmo.host_count; ++i) {
+        snprintf(normalized + used, sizeof(normalized) - used, "%s%s",
+                 used ? "," : "", s->sim_fmo.hosts[i]);
+        used = strlen(normalized);
+    }
+    copy_text(s->sim_fmo.host, sizeof(s->sim_fmo.host), normalized);
+    s->sim_fmo.primary_index = 0;
+    s->sim_fmo.primary_host[0] = '\0';
+    if (s->sim_fmo.host_count > 0) {
+        for (int i = 0; i < s->sim_fmo.host_count; ++i) {
+            if (previous_primary[0] &&
+                    strcmp(s->sim_fmo.hosts[i], previous_primary) == 0) {
+                s->sim_fmo.primary_index = (uint8_t)i;
+                break;
+            }
+        }
+        copy_text(s->sim_fmo.primary_host, sizeof(s->sim_fmo.primary_host),
+                  s->sim_fmo.hosts[s->sim_fmo.primary_index]);
+    }
+    copy_text(s->sim_fmo_host, sizeof(s->sim_fmo_host), s->sim_fmo.primary_host);
+    s->sim_fmo.configured = s->sim_fmo.host_count > 0;
     s->sim_fmo.event_connected = false; s->sim_fmo.station_connected = false; s->sim_fmo_ticks = 0;
     ham_fmo_view_reset(&s->sim_fmo.view);
     copy_text(s->sim_fmo.status, sizeof(s->sim_fmo.status),
@@ -907,7 +957,49 @@ static void svc_fmo_cycle_primary(struct app_ham *s)
             (uint8_t)((s->sim_fmo.primary_index + 1U) % s->sim_fmo.host_count);
         copy_text(s->sim_fmo.primary_host, sizeof(s->sim_fmo.primary_host),
                   s->sim_fmo.hosts[s->sim_fmo.primary_index]);
+        copy_text(s->sim_fmo_host, sizeof(s->sim_fmo_host), s->sim_fmo.primary_host);
     }
+#endif
+}
+static void svc_fmo_set_host_slot(struct app_ham *s, int index, const char *host)
+{
+    if (index < 0 || index >= APP_MEDIA_FMO_MAX_HOSTS) return;
+    app_media_fmo_t fmo;
+    svc_fmo_get(s, &fmo);
+    char list[192] = {0};
+    size_t used = 0;
+    for (int i = 0; i < fmo.host_count; ++i) {
+        const char *entry = i == index ? host : fmo.hosts[i];
+        if (!entry || !entry[0]) continue;
+        snprintf(list + used, sizeof(list) - used, "%s%s", used ? "," : "", entry);
+        used = strlen(list);
+    }
+    if (index >= fmo.host_count && host && host[0]) {
+        snprintf(list + used, sizeof(list) - used, "%s%s", used ? "," : "", host);
+    }
+    svc_fmo_set_host(s, list);
+}
+static void svc_fmo_set_primary(struct app_ham *s, int index)
+{
+    app_media_fmo_t fmo;
+    svc_fmo_get(s, &fmo);
+    if (index < 0 || index >= fmo.host_count) return;
+#ifdef ESP_PLATFORM
+    app_media_fmo_set_primary(index);
+#else
+    if (index == (int)s->sim_fmo.primary_index) return;
+    s->sim_fmo.primary_index = (uint8_t)index;
+    copy_text(s->sim_fmo.primary_host, sizeof(s->sim_fmo.primary_host),
+              s->sim_fmo.hosts[index]);
+    copy_text(s->sim_fmo_host, sizeof(s->sim_fmo_host), s->sim_fmo.primary_host);
+    s->sim_fmo.event_connected = false;
+    s->sim_fmo.station_connected = false;
+    s->sim_fmo_ticks = 0;
+    s->sim_fmo.view.speaking = false;
+    s->sim_fmo.view.current_callsign[0] = '\0';
+    s->sim_fmo.view.last_callsign[0] = '\0';
+    s->sim_fmo.view.grid[0] = '\0';
+    s->sim_fmo.view.last_grid[0] = '\0';
 #endif
 }
 static void svc_fmo_toggle_mute(struct app_ham *s)
@@ -2853,6 +2945,56 @@ static void refresh_fmo_servers(struct app_ham *s)
     set_text_cached(s, gsp_ham_toolbox_fmo_srv_page_label_set_text, buffer);
 }
 
+static void refresh_fmo_hosts(struct app_ham *s)
+{
+    static const ham_text_fn_t slot_fns[APP_MEDIA_FMO_MAX_HOSTS] = {
+        gsp_ham_toolbox_fmo_host_slot0_set_text,
+        gsp_ham_toolbox_fmo_host_slot1_set_text,
+        gsp_ham_toolbox_fmo_host_slot2_set_text,
+        gsp_ham_toolbox_fmo_host_slot3_set_text,
+    };
+    static const ham_text_fn_t primary_fns[APP_MEDIA_FMO_MAX_HOSTS] = {
+        gsp_ham_toolbox_fmo_host_primary0_set_text,
+        gsp_ham_toolbox_fmo_host_primary1_set_text,
+        gsp_ham_toolbox_fmo_host_primary2_set_text,
+        gsp_ham_toolbox_fmo_host_primary3_set_text,
+    };
+    app_media_fmo_t fmo;
+    svc_fmo_get(s, &fmo);
+    char buffer[192];
+    for (int i = 0; i < APP_MEDIA_FMO_MAX_HOSTS; ++i) {
+        if (i < fmo.host_count) {
+            snprintf(buffer, sizeof(buffer), "设备 %d · %s",
+                     i + 1, fmo.hosts[i]);
+            set_text_cached(s, slot_fns[i], buffer);
+            set_text_cached(s, primary_fns[i],
+                            i == (int)fmo.primary_index ? "主设备" : "设为主");
+        } else if (i == fmo.host_count) {
+            snprintf(buffer, sizeof(buffer), "设备 %d · + 添加", i + 1);
+            set_text_cached(s, slot_fns[i], buffer);
+            set_text_cached(s, primary_fns[i], "—");
+        } else {
+            snprintf(buffer, sizeof(buffer), "设备 %d · —", i + 1);
+            set_text_cached(s, slot_fns[i], buffer);
+            set_text_cached(s, primary_fns[i], "—");
+        }
+    }
+    if (fmo.host_count == 0) {
+        copy_text(buffer, sizeof(buffer),
+                  "尚未设置 FMO 设备。\n点“设备 1”输入如 fmo1 或 fmo2；保存后自动连接 .local。");
+    } else if (fmo.host_count == 1) {
+        snprintf(buffer, sizeof(buffer),
+                 "当前主设备：%s\n可点“设备 2”添加备用 FMO 设备。",
+                 fmo.primary_host[0] ? fmo.primary_host : fmo.hosts[0]);
+    } else {
+        snprintf(buffer, sizeof(buffer),
+                 "当前主设备：%s（共 %d 台）\n点右侧“设为主”切换主备；留空保存可删除该设备。",
+                 fmo.primary_host[0] ? fmo.primary_host : fmo.hosts[0],
+                 (int)fmo.host_count);
+    }
+    set_text_cached(s, gsp_ham_toolbox_fmo_hosts_status_set_text, buffer);
+}
+
 static void refresh_fmo_logs(struct app_ham *s)
 {
     static const ham_text_fn_t log_fns[5] = {
@@ -2927,8 +3069,14 @@ static void refresh_keyboard(struct app_ham *s)
         gsp_ham_toolbox_kb_key26_set_text, gsp_ham_toolbox_kb_key27_set_text,
         gsp_ham_toolbox_kb_key28_set_text, gsp_ham_toolbox_kb_key29_set_text,
     };
-    set_text_cached(s, gsp_ham_toolbox_kb_title_set_text,
-                    titles[s->kb_target >= 0 && s->kb_target <= KB_FMO_HOST ? s->kb_target : 0]);
+    if (s->kb_target == KB_FMO_HOST) {
+        char title[32];
+        snprintf(title, sizeof(title), "编辑 FMO 设备 %d", s->fmo_host_slot + 1);
+        set_text_cached(s, gsp_ham_toolbox_kb_title_set_text, title);
+    } else {
+        set_text_cached(s, gsp_ham_toolbox_kb_title_set_text,
+                        titles[s->kb_target >= 0 && s->kb_target <= KB_FMO_HOST ? s->kb_target : 0]);
+    }
     set_text_cached(s, gsp_ham_toolbox_kb_charset_set_text, s_charset_names[s->kb_charset]);
     set_text_cached(s, gsp_ham_toolbox_kb_text_set_text, s->kb_buf[0] ? s->kb_buf : " ");
     const char *charset = s_charsets[s->kb_charset];
@@ -3204,6 +3352,7 @@ static void refresh_page(struct app_ham *s, unsigned page)
     case PG_SSTV: refresh_sstv(s); break;
     case PG_FMO: refresh_fmo(s); break;
     case PG_FMO_SERVERS: refresh_fmo_servers(s); break;
+    case PG_FMO_HOSTS: refresh_fmo_hosts(s); break;
     case PG_FMO_LOGS: refresh_fmo_logs(s); break;
     case PG_WEATHER_DETAIL: refresh_weather_detail(s); break;
     case PG_KEYBOARD: refresh_keyboard(s); break;
@@ -3608,6 +3757,7 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
             target = s->sat_search_origin ? s->sat_search_origin : PG_SAT;
         }
         else if (s->page == PG_SHORTWAVE_DETAIL) target = PG_SHORTWAVE;
+        else if (s->page == PG_FMO_HOSTS) target = PG_FMO_SERVERS;
         else if (s->page == PG_FMO_SERVERS || s->page == PG_FMO_LOGS) target = PG_FMO;
         show_page(s, target);
     } else if (gsp_ham_toolbox_event_is_vol_down(event) || gsp_ham_toolbox_event_is_vol_up(event)) {
@@ -3944,10 +4094,33 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
     } else if (gsp_ham_toolbox_event_is_fmo_primary_next(event)) {
         svc_fmo_cycle_primary(s);
         refresh_fmo(s);
-    } else if (gsp_ham_toolbox_event_is_fmo_edit_host(event)) {
+    } else if (gsp_ham_toolbox_event_is_fmo_hosts_open(event)) {
+        show_page(s, PG_FMO_HOSTS);
+    } else if (gsp_ham_toolbox_event_is_fmo_host_slot0(event) ||
+               gsp_ham_toolbox_event_is_fmo_host_slot1(event) ||
+               gsp_ham_toolbox_event_is_fmo_host_slot2(event) ||
+               gsp_ham_toolbox_event_is_fmo_host_slot3(event)) {
+        const int index =
+            gsp_ham_toolbox_event_is_fmo_host_slot0(event) ? 0 :
+            (gsp_ham_toolbox_event_is_fmo_host_slot1(event) ? 1 :
+             (gsp_ham_toolbox_event_is_fmo_host_slot2(event) ? 2 : 3));
         app_media_fmo_t fmo;
         svc_fmo_get(s, &fmo);
-        open_keyboard(s, KB_FMO_HOST, fmo.host);
+        if (index <= fmo.host_count && index < APP_MEDIA_FMO_MAX_HOSTS) {
+            s->fmo_host_slot = index;
+            open_keyboard(s, KB_FMO_HOST,
+                          index < fmo.host_count ? fmo.hosts[index] : "");
+        }
+    } else if (gsp_ham_toolbox_event_is_fmo_host_primary0(event) ||
+               gsp_ham_toolbox_event_is_fmo_host_primary1(event) ||
+               gsp_ham_toolbox_event_is_fmo_host_primary2(event) ||
+               gsp_ham_toolbox_event_is_fmo_host_primary3(event)) {
+        const int index =
+            gsp_ham_toolbox_event_is_fmo_host_primary0(event) ? 0 :
+            (gsp_ham_toolbox_event_is_fmo_host_primary1(event) ? 1 :
+             (gsp_ham_toolbox_event_is_fmo_host_primary2(event) ? 2 : 3));
+        svc_fmo_set_primary(s, index);
+        refresh_fmo_hosts(s);
     } else if (gsp_ham_toolbox_event_is_fmo_station_refresh(event)) {
         svc_fmo_refresh(s);
     } else if (gsp_ham_toolbox_event_is_kb_char(event)) {
@@ -3984,8 +4157,8 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
             s->search_offset = 0;
             show_page(s, PG_SAT_SEARCH);
         } else {
-            svc_fmo_set_host(s, s->kb_buf);
-            show_page(s, PG_FMO);
+            svc_fmo_set_host_slot(s, s->fmo_host_slot, s->kb_buf);
+            show_page(s, PG_FMO_HOSTS);
         }
     }
     refresh_page(s, s->page);

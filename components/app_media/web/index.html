@@ -68,7 +68,7 @@ input[type=range]{padding:0;accent-color:var(--teal);height:28px}.field{margin-b
     <div class="field"><label for="volume">音量（0 ~ 100）</label><input id="volume" type="range" min="0" max="100" step="1"><div class="range-line"><span>0</span><span id="volVal">65</span><span>100</span></div></div>
     <div class="row">
       <div class="field"><label for="radioUrl">自定义网络电台直链</label><input id="radioUrl" maxlength="259" placeholder="https://example.com/station.mp3"></div>
-      <div class="field"><label for="fmoHost">FMO 监控主机（host 或 host:port）</label><input id="fmoHost" maxlength="63" placeholder="192.168.1.50 或 fmo.example.com"></div>
+      <div class="field"><label for="fmoHost">FMO 设备（最多 4 台，用逗号分隔）</label><input id="fmoHost" maxlength="180" placeholder="fmo1,fmo2（域名自动补 .local）"></div>
     </div>
     <div class="actions"><button id="settingsBtn" type="button">保存工具设置</button></div>
     <div class="msg" id="settingsMsg">等待读取当前设置…</div>

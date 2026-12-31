@@ -189,6 +189,7 @@ void app_media_fmo_refresh_station(void);
 void app_media_fmo_log_page(unsigned page);
 void app_media_fmo_sync_all(void);
 void app_media_fmo_cycle_primary(void);
+void app_media_fmo_set_primary(int index);
 void app_media_fmo_audio_set_muted(bool muted);
 void app_media_fmo_select_station(int uid);
 /** Asynchronously resolve the reverse-geocoded address for a remote FMO

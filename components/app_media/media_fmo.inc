@@ -27,6 +27,11 @@ static uint8_t s_fmo_auto_pending_mask;
 static uint8_t s_fmo_full_pending_mask;
 static uint8_t s_fmo_auto_done_mask;
 static int64_t s_fmo_next_auto_sync_us[APP_MEDIA_FMO_MAX_HOSTS];
+static ham_fmo_qso_log_t *s_fmo_append_pending;
+static ham_fmo_qso_log_t *s_fmo_append_writing;
+static size_t s_fmo_append_pending_count;
+static SemaphoreHandle_t s_fmo_append_signal;
+static TaskHandle_t s_fmo_store_task;
 
 static void *fmo_client_tag(int device, int kind)
 {
@@ -226,6 +231,70 @@ static void fmo_local_logs_load(void)
     snprintf(s_media.fmo.qso_sync_status, sizeof(s_media.fmo.qso_sync_status),
              "本地日志 %u 条 · 等待同步", (unsigned)s_fmo_local_log_count);
     unlock_media();
+}
+
+static void fmo_store_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        if (xSemaphoreTake(s_fmo_append_signal, portMAX_DELAY) != pdTRUE) continue;
+        bool wrote_any = false;
+        for (;;) {
+            ham_fmo_qso_log_t *writing = NULL;
+            size_t writing_count = 0;
+            lock_media();
+            if (s_fmo_append_pending_count > 0 &&
+                    s_fmo_append_pending && s_fmo_append_writing) {
+                writing = s_fmo_append_pending;
+                writing_count = s_fmo_append_pending_count;
+                s_fmo_append_pending = s_fmo_append_writing;
+                s_fmo_append_writing = writing;
+                s_fmo_append_pending_count = 0;
+            }
+            unlock_media();
+            if (!writing || writing_count == 0) break;
+            if (!fmo_local_logs_append_file(writing, writing_count)) {
+                ESP_LOGW(TAG, "FMO local log append failed (%u)",
+                         (unsigned)writing_count);
+            } else {
+                wrote_any = true;
+            }
+        }
+        if (wrote_any) (void)mosaico_nand_storage_reclaim();
+    }
+}
+
+static bool fmo_store_start(void)
+{
+    if (s_fmo_append_signal && s_fmo_store_task) return true;
+    const size_t bytes = FMO_LOCAL_LOG_MAX * sizeof(ham_fmo_qso_log_t);
+    s_fmo_append_pending = heap_caps_calloc(1, bytes,
+                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_fmo_append_writing = heap_caps_calloc(1, bytes,
+                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_fmo_append_pending || !s_fmo_append_writing) {
+        if (s_fmo_append_pending) heap_caps_free(s_fmo_append_pending);
+        if (s_fmo_append_writing) heap_caps_free(s_fmo_append_writing);
+        s_fmo_append_pending = NULL;
+        s_fmo_append_writing = NULL;
+        ESP_LOGW(TAG, "FMO log store buffer allocation failed");
+        return false;
+    }
+    s_fmo_append_pending_count = 0;
+    s_fmo_append_signal = xSemaphoreCreateBinary();
+    if (!s_fmo_append_signal ||
+            xTaskCreate(fmo_store_task, "fmo_store", 8192, NULL, 3,
+                        &s_fmo_store_task) != pdPASS) {
+        if (s_fmo_append_signal) vSemaphoreDelete(s_fmo_append_signal);
+        s_fmo_append_signal = NULL;
+        heap_caps_free(s_fmo_append_pending);
+        heap_caps_free(s_fmo_append_writing);
+        s_fmo_append_pending = NULL;
+        s_fmo_append_writing = NULL;
+        ESP_LOGW(TAG, "FMO log store task allocation failed");
+        return false;
+    }
+    return true;
 }
 
 static void fmo_normalize_host(char *host)
@@ -515,7 +584,15 @@ static bool fmo_handle_sync_response(int device, const char *buf, uint32_t page,
     cJSON *root = cJSON_Parse(buf);
     cJSON *data = root ? cJSON_GetObjectItem(root, "data") : NULL;
     cJSON *list = data ? cJSON_GetObjectItem(data, "list") : NULL;
-    ham_fmo_qso_log_t candidates[FMO_QSO_SCAN_PAGE_SIZE];
+    ham_fmo_qso_log_t *candidates = heap_caps_calloc(
+        FMO_QSO_SCAN_PAGE_SIZE, sizeof(*candidates),
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!candidates)
+        candidates = calloc(FMO_QSO_SCAN_PAGE_SIZE, sizeof(*candidates));
+    if (!candidates) {
+        cJSON_Delete(root);
+        return false;
+    }
     unsigned candidate_count = 0;
     if (cJSON_IsArray(list)) {
         cJSON *item = NULL;
@@ -543,14 +620,16 @@ static bool fmo_handle_sync_response(int device, const char *buf, uint32_t page,
     }
     cJSON_Delete(root);
 
-    ham_fmo_qso_log_t added[FMO_QSO_SCAN_PAGE_SIZE];
     uint32_t added_count = 0;
+    bool queue_ok = true;
+    bool queued_any = false;
     bool send_next = false;
     bool start_next = false;
     uint32_t next_page = page + 1U;
     lock_media();
     if (!s_fmo_sync_active || s_fmo_sync_device != device || s_fmo_sync_page != page) {
         unlock_media();
+        heap_caps_free(candidates);
         return true;
     }
     bool cutoff_hit = false;
@@ -561,10 +640,18 @@ static bool fmo_handle_sync_response(int device, const char *buf, uint32_t page,
         }
         if (fmo_local_log_exists_locked(&candidates[i])) continue;
         fmo_local_log_insert_locked(&candidates[i]);
-        added[added_count++] = candidates[i];
+        if (s_fmo_append_pending &&
+                s_fmo_append_pending_count < FMO_LOCAL_LOG_MAX) {
+            s_fmo_append_pending[s_fmo_append_pending_count++] = candidates[i];
+            queued_any = true;
+        } else {
+            queue_ok = false;
+        }
+        added_count++;
     }
-    const bool write_ok = added_count == 0 || fmo_local_logs_append_file(added, added_count);
-    if (!write_ok) ESP_LOGW(TAG, "FMO local log append failed");
+    if (queued_any) (void)xSemaphoreGive(s_fmo_append_signal);
+    if (!queue_ok) ESP_LOGW(TAG, "FMO local log queue failed");
+    const bool write_ok = queue_ok;
     s_fmo_sync_added += added_count;
     s_media.fmo.qso_local_count = s_fmo_local_log_count;
     fmo_local_render_page_locked();
@@ -598,6 +685,7 @@ static bool fmo_handle_sync_response(int device, const char *buf, uint32_t page,
         send_next = true;
     }
     unlock_media();
+    heap_caps_free(candidates);
     if (send_next) (void)fmo_send_qso_page(device, next_page, FMO_QSO_SCAN_PAGE_SIZE);
     if (start_next) fmo_start_next_sync();
     return true;
@@ -1072,8 +1160,23 @@ static void fmo_load_saved_host(void)
 void app_media_fmo_set_host(const char *host)
 {
     char normalized[192] = {0};
+    char previous_primary[40] = {0};
+    uint8_t primary = 0;
     lock_media();
+    copy_text(previous_primary, sizeof(previous_primary),
+              s_media.fmo.primary_host);
     fmo_parse_host_list_locked(host, normalized, sizeof(normalized));
+    if (s_media.fmo.host_count > 0 && previous_primary[0]) {
+        for (int i = 0; i < s_media.fmo.host_count; ++i) {
+            if (strcmp(s_media.fmo.hosts[i], previous_primary) == 0) {
+                primary = (uint8_t)i;
+                break;
+            }
+        }
+        s_media.fmo.primary_index = primary;
+        copy_text(s_media.fmo.primary_host, sizeof(s_media.fmo.primary_host),
+                  s_media.fmo.hosts[primary]);
+    }
     copy_text(s_media.fmo.host, sizeof(s_media.fmo.host), normalized);
     s_media.fmo.configured = s_media.fmo.host_count > 0;
     s_media.fmo.callsign_seen_ms = 0;
@@ -1098,7 +1201,7 @@ void app_media_fmo_set_host(const char *host)
     nvs_handle_t nvs;
     if (nvs_open("ham", NVS_READWRITE, &nvs) == ESP_OK) {
         (void)nvs_set_str(nvs, "fmo_host", normalized);
-        (void)nvs_set_u8(nvs, "fmo_primary", 0);
+        (void)nvs_set_u8(nvs, "fmo_primary", primary);
         (void)nvs_commit(nvs);
         nvs_close(nvs);
     }
@@ -1125,16 +1228,16 @@ static void fmo_queue_full_sync_all(void)
     fmo_start_next_sync();
 }
 
-static void fmo_cycle_primary_now(void)
+static void fmo_set_primary_now(int target)
 {
     uint8_t primary = 0;
     bool station_up = false;
     bool event_up = false;
     bool changed = false;
     lock_media();
-    if (s_media.fmo.host_count > 1) {
-        s_media.fmo.primary_index =
-            (uint8_t)((s_media.fmo.primary_index + 1U) % s_media.fmo.host_count);
+    if (target >= 0 && target < s_media.fmo.host_count &&
+            target != (int)s_media.fmo.primary_index) {
+        s_media.fmo.primary_index = (uint8_t)target;
         primary = s_media.fmo.primary_index;
         copy_text(s_media.fmo.primary_host, sizeof(s_media.fmo.primary_host),
                   s_media.fmo.hosts[primary]);
@@ -1190,10 +1293,31 @@ static void fmo_cycle_primary_now(void)
     fmo_queue_sync(primary, false);
 }
 
+static void fmo_cycle_primary_now(void)
+{
+    int target = -1;
+    lock_media();
+    if (s_media.fmo.host_count > 1) {
+        target = ((int)s_media.fmo.primary_index + 1) %
+                 (int)s_media.fmo.host_count;
+    }
+    unlock_media();
+    fmo_set_primary_now(target);
+}
+
 void app_media_fmo_cycle_primary(void)
 {
     media_cmd_t *cmd = new_command(MEDIA_CMD_FMO_PRIMARY_NEXT);
     if (cmd) (void)post_command(cmd);
+}
+
+void app_media_fmo_set_primary(int index)
+{
+    media_cmd_t *cmd = new_command(MEDIA_CMD_FMO_SET_PRIMARY);
+    if (cmd) {
+        cmd->value = index;
+        (void)post_command(cmd);
+    }
 }
 
 void app_media_fmo_audio_set_muted(bool muted)
