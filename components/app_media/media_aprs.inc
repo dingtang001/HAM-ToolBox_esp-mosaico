@@ -96,23 +96,49 @@ static bool aprs_callsign_base_equal(const char *a, const char *b)
     return true;
 }
 
+static unsigned aprs_reach_score(const aprs_reach_entry_t *entry)
+{
+    if (!entry) return 0;
+    unsigned score = 0;
+    if (entry->rig[0]) score += 4;
+    if (entry->antenna[0]) score += 4;
+    if (entry->has_position) score += 2;
+    return score;
+}
+
+static bool aprs_reach_prefer(const aprs_reach_entry_t *candidate,
+                              const aprs_reach_entry_t *current)
+{
+    if (!current) return true;
+    if (candidate->updated_unix != current->updated_unix)
+        return candidate->updated_unix > current->updated_unix;
+    const unsigned candidate_score = aprs_reach_score(candidate);
+    const unsigned current_score = aprs_reach_score(current);
+    if (candidate_score != current_score)
+        return candidate_score > current_score;
+    return aprs_callsign_ssid(candidate->callsign) != NULL &&
+           aprs_callsign_ssid(current->callsign) == NULL;
+}
+
 static const aprs_reach_entry_t *aprs_reach_find_locked(const char *callsign)
 {
     if (!s_aprs_reach || !callsign || !callsign[0]) return NULL;
     char normalized[24] = {0};
     aprs_normalize_callsign(callsign, normalized, sizeof(normalized));
     if (!normalized[0]) return NULL;
-    for (size_t i = 0; i < s_aprs_reach_count; ++i) {
-        if (aprs_callsign_equal_ci(s_aprs_reach[i].callsign, normalized))
-            return &s_aprs_reach[i];
-    }
     const bool wants_ssid = aprs_callsign_ssid(normalized) != NULL;
+    if (wants_ssid) {
+        for (size_t i = 0; i < s_aprs_reach_count; ++i) {
+            if (aprs_callsign_equal_ci(s_aprs_reach[i].callsign, normalized))
+                return &s_aprs_reach[i];
+        }
+    }
     const aprs_reach_entry_t *best = NULL;
     for (size_t i = 0; i < s_aprs_reach_count; ++i) {
         const aprs_reach_entry_t *entry = &s_aprs_reach[i];
         if (!aprs_callsign_base_equal(entry->callsign, normalized)) continue;
         if (wants_ssid && aprs_callsign_ssid(entry->callsign)) continue;
-        if (!best || entry->updated_unix > best->updated_unix) best = entry;
+        if (aprs_reach_prefer(entry, best)) best = entry;
     }
     return best;
 }

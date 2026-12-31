@@ -614,6 +614,18 @@ static void test_fmo_aprs_beacon(void)
     assert(fabs(lat - 30.633) < 0.00001);
     assert(fabs(lon - 119.536667) < 0.00001);
 
+    const char *bg6dfn_beacon =
+        "BG6DFN-16>APFMO4,TCPIP*,qAC,T2YANTAI:FMO-V4,BEACON,"
+        "CERT:imNGTU8EaHVzZXJDZXJ0GwAVKVCwTiPCZkJHNkRGThoACmUZWCAKkl9K0iTVMZCgupwA_D3KH6SV5YOvxU7lrkjB17vZRxpq9xl9GnCcBX1YQM0cumZIMRCNry--QG0rhbHc8DIacTsw944lP05SB2k7Orha6HzApFp3qM8L4Kc8Cz9KaZN5tQu1eQcMWlJiqgg,"
+        "FREQ:434.0740,HEIGHT:666,RIG:泉盛K1,ANT:原装";
+    assert(ham_fmo_parse_aprs_beacon(bg6dfn_beacon, callsign, sizeof(callsign),
+                                     rig, sizeof(rig), antenna, sizeof(antenna),
+                                     &has_position, &lat, &lon));
+    assert(strcmp(callsign, "BG6DFN-16") == 0);
+    assert(strcmp(rig, "泉盛K1") == 0);
+    assert(strcmp(antenna, "原装") == 0);
+    assert(!has_position);
+
     assert(!ham_fmo_parse_aprs_beacon(
         "BG9PZK-12>APFMO4,TCPIP*,qAC,T2SYDNEY:=3731.25N/10542.50EI"
         "FMO-V4,STATION,CERT:abc,CN,测试台站,rflink.example,P45720,F5000KM,U0/20,SIG:def",

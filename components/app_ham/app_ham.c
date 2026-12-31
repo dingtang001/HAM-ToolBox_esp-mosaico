@@ -47,6 +47,8 @@ static const char *TAG = "app_ham";
 #define FMO_QTH_PADDING_X 14
 #define FMO_POPUP_ADDRESS_VIEW_WIDTH 424
 #define FMO_POPUP_ADDRESS_FONT_SIZE 28
+#define MENU_SCROLL_BOTTOM (-114)
+#define MENU_SCROLL_STEP 120
 #define EXAM_MAGIC 0x48455831u
 
 #define COLOR_BG 0x08131Bu
@@ -66,7 +68,7 @@ enum {
     PG_SHORTWAVE, PG_CW, PG_SAT, PG_SAT_LIST, PG_SAT_DETAIL, PG_SAT_SEARCH,
     PG_SSTV, PG_FMO, PG_KEYBOARD,
     PG_CW_KEYBOARD, PG_SHORTWAVE_DETAIL, PG_FMO_SERVERS, PG_FMO_HOSTS, PG_FMO_LOGS,
-    PG_WEATHER_DETAIL, PG_COUNT
+    PG_WEATHER_DETAIL, PG_ABOUT, PG_COUNT
 };
 enum { KB_URL = 0, KB_CW, KB_SAT_SEARCH, KB_FMO_HOST };
 enum { FMO_PICKER_FAVORITES = 0, FMO_PICKER_ACTIVE, FMO_PICKER_ALL };
@@ -88,6 +90,7 @@ static const ham_vis_fn_t s_page_vis[PG_COUNT] = {
     gsp_ham_toolbox_pg_fmo_servers_set_visible, gsp_ham_toolbox_pg_fmo_hosts_set_visible,
     gsp_ham_toolbox_pg_fmo_logs_set_visible,
     gsp_ham_toolbox_pg_weather_detail_set_visible,
+    gsp_ham_toolbox_pg_about_set_visible,
 };
 
 static const gsp_component_key_t s_page_keys[PG_COUNT] = {
@@ -103,6 +106,7 @@ static const gsp_component_key_t s_page_keys[PG_COUNT] = {
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_SERVERS, GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_HOSTS,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_FMO_LOGS,
     GSP_HAM_TOOLBOX_OBJ_KEY_PG_WEATHER_DETAIL,
+    GSP_HAM_TOOLBOX_OBJ_KEY_PG_ABOUT,
 };
 
 static const unsigned s_page_ring[] = {
@@ -186,6 +190,7 @@ struct app_ham {
     int pending_fmo_volume_percent;
     int pending_sat_page_delta;
     int pending_nav_swipe;
+    int menu_scroll_offset, pending_menu_scroll;
     bool touch_down, touch_swipe_handled;
     int32_t touch_start_x, touch_start_y;
     char cw_text[160], cw_code[1024];
@@ -2528,8 +2533,8 @@ static void fmo_render_tile_count(struct app_ham *s, const char *callsign,
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO, false);
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO_STAR, false);
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_QSO_NEW, true);
-    set_text_cached(s, gsp_ham_toolbox_fmo_qso_new_set_text,
-                    known ? "NEW" : "...");
+    set_text_cached(s, gsp_ham_toolbox_fmo_qso_new_set_text, "☆");
+    (void)known;
 }
 
 static void fmo_render_popup_count(struct app_ham *s, const char *callsign,
@@ -2545,16 +2550,17 @@ static void fmo_render_popup_count(struct app_ham *s, const char *callsign,
         char buffer[16];
         snprintf(buffer, sizeof(buffer), "%u", (unsigned)count);
         set_text_cached(s, gsp_ham_toolbox_fmo_popup_count_set_text, buffer);
+        set_text_cached(s, gsp_ham_toolbox_fmo_popup_star_set_text, "★");
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STAR, true);
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_COUNT, true);
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STATUS, false);
         return;
     }
-    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STAR, false);
+    set_text_cached(s, gsp_ham_toolbox_fmo_popup_star_set_text, "☆");
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STAR, true);
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_COUNT, false);
-    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STATUS, true);
-    set_text_cached(s, gsp_ham_toolbox_fmo_popup_status_set_text,
-                    known ? "NEW" : "...");
+    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_STATUS, false);
+    (void)known;
 }
 
 static void fmo_popup_hide(struct app_ham *s)
@@ -3406,7 +3412,8 @@ static void draw_fmo_popup_map(const esp_gsp_canvas_surface_t *surface, void *ct
     if (!s || !s->fmo_map_valid) return;
 
     const float cx = full_w * 0.5f;
-    const float cy = 275.0f;
+    const float cy = 255.0f;
+    const float margin = 16.0f;
     const float lon_scale = 0.80f;
     const float my_lat = s->fmo_map_my_lat;
     const float my_lon = s->fmo_map_my_lon;
@@ -3416,32 +3423,12 @@ static void draw_fmo_popup_map(const esp_gsp_canvas_surface_t *surface, void *ct
     const float mid_lon = (my_lon + peer_lon) * 0.5f;
     const float dx = fabsf(peer_lon - my_lon) * lon_scale;
     const float dy = fabsf(peer_lat - my_lat);
-    const float min_lon = fmo_china_map_min_lon / 100.0f;
-    const float max_lon = fmo_china_map_max_lon / 100.0f;
-    const float min_lat = fmo_china_map_min_lat / 100.0f;
-    const float max_lat = fmo_china_map_max_lat / 100.0f;
-    float cover_scale = 2.0f;
-    if (mid_lon - min_lon > 0.01f) {
-        cover_scale = fmaxf(
-            cover_scale, cx / (lon_scale * (mid_lon - min_lon)));
-    }
-    if (max_lon - mid_lon > 0.01f) {
-        cover_scale = fmaxf(
-            cover_scale, (full_w - cx) / (lon_scale * (max_lon - mid_lon)));
-    }
-    if (mid_lat - min_lat > 0.01f) {
-        cover_scale = fmaxf(
-            cover_scale, (full_h - cy) / (mid_lat - min_lat));
-    }
-    if (max_lat - mid_lat > 0.01f) {
-        cover_scale = fmaxf(
-            cover_scale, cy / (max_lat - mid_lat));
-    }
+    const float half_w = cx - margin;
+    const float half_h = fminf(cy - margin, full_h - margin - cy);
     float pair_fit = 1e6f;
-    if (dx > 0.05f) pair_fit = fminf(pair_fit, (full_w - 24.0f) / dx);
-    if (dy > 0.05f) pair_fit = fminf(pair_fit, (full_h - 24.0f) / dy);
-    const float scale = fmaxf(
-        2.0f, fminf(pair_fit, fminf(cover_scale, 28.0f)));
+    if (dx > 0.05f) pair_fit = fminf(pair_fit, (2.0f * half_w) / dx);
+    if (dy > 0.05f) pair_fit = fminf(pair_fit, (2.0f * half_h) / dy);
+    const float scale = fmaxf(2.0f, fminf(pair_fit, 32.0f));
 
     const int16_t *points = fmo_china_map_points;
     const uint16_t province_color = rgb565(28, 67, 88);
@@ -3581,6 +3568,14 @@ static void cancel_page_transition(struct app_ham *s)
     settle_page_transition(s);
 }
 
+static void menu_scroll_to(struct app_ham *s, int offset)
+{
+    if (offset > 0) offset = 0;
+    if (offset < MENU_SCROLL_BOTTOM) offset = MENU_SCROLL_BOTTOM;
+    s->menu_scroll_offset = offset;
+    remember_error(s, gsp_ham_toolbox_menu_scroll_set_y(s->ui, offset));
+}
+
 static void show_page(struct app_ham *s, unsigned page)
 {
     if (page >= PG_COUNT) return;
@@ -3593,6 +3588,9 @@ static void show_page(struct app_ham *s, unsigned page)
     remember_error(s, s_page_vis[s->page](s->ui, false));
     remember_error(s, s_page_vis[page](s->ui, true));
     s->page = page;
+    s->touch_down = false;
+    s->touch_swipe_handled = false;
+    if (page == PG_MENU) menu_scroll_to(s, 0);
     refresh_page(s, page);
 }
 
@@ -3630,6 +3628,9 @@ static void start_gesture_transition(struct app_ham *s, int direction)
     s->transition_step = 0;
     s->transitioning = true;
     s->page = target_page;
+    s->touch_down = false;
+    s->touch_swipe_handled = false;
+    if (target_page == PG_MENU) menu_scroll_to(s, 0);
     refresh_page(s, target_page);
     s->transition_timer = esp_gsp_timer_create(s->ui, TRANSITION_STEP_MS, transition_done, s);
     if (!s->transition_timer) settle_page_transition(s);
@@ -3650,6 +3651,9 @@ static void start_direct_transition(struct app_ham *s, unsigned target_page, int
     s->transition_step = 0;
     s->transitioning = true;
     s->page = target_page;
+    s->touch_down = false;
+    s->touch_swipe_handled = false;
+    if (target_page == PG_MENU) menu_scroll_to(s, 0);
     refresh_page(s, target_page);
     s->transition_timer = esp_gsp_timer_create(s->ui, TRANSITION_STEP_MS, transition_done, s);
     if (!s->transition_timer) settle_page_transition(s);
@@ -3688,6 +3692,11 @@ static void on_pointer(esp_gsp_handle_t ui, int32_t x, int32_t y, bool pressed, 
         return;
     }
     if (abs((int)dy) < 46 || abs((int)dy) * 10 < abs((int)dx) * 13) return;
+    if (s->page == PG_MENU) {
+        s->pending_menu_scroll = dy < 0 ? 1 : -1;
+        s->touch_swipe_handled = true;
+        return;
+    }
     const bool fmo_page = s->page == PG_FMO || s->page == PG_FMO_SERVERS || s->page == PG_FMO_LOGS;
     const bool sat_page = s->page == PG_SAT || s->page == PG_SAT_LIST;
     if (fmo_page && s->touch_start_x >= 140 && s->touch_start_x < 340) {
@@ -3837,6 +3846,13 @@ static void tick(esp_gsp_handle_t ui, void *ctx)
             start_direct_transition(s, PG_MENU, 480);
         }
     }
+    if (s->pending_menu_scroll) {
+        const int direction = s->pending_menu_scroll;
+        s->pending_menu_scroll = 0;
+        if (s->page == PG_MENU) {
+            menu_scroll_to(s, s->menu_scroll_offset - direction * MENU_SCROLL_STEP);
+        }
+    }
     if (s->pending_gesture && !s->transitioning) {
         const int direction = s->pending_gesture;
         s->pending_gesture = 0;
@@ -3926,6 +3942,8 @@ static void on_action(struct app_ham *s, const esp_gsp_event_t *event)
         show_page(s, PG_SSTV);
     } else if (gsp_ham_toolbox_event_is_open_fmo(event)) {
         show_page(s, PG_FMO);
+    } else if (gsp_ham_toolbox_event_is_open_about(event)) {
+        show_page(s, PG_ABOUT);
     } else if (gsp_ham_toolbox_event_is_weather_open(event)) {
         show_page(s, PG_WEATHER_DETAIL);
     } else if (gsp_ham_toolbox_event_is_back(event)) {
