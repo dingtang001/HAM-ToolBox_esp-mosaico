@@ -36,6 +36,28 @@ static bool json_number(cJSON *obj, const char *name, double *out)
     return true;
 }
 
+static uint16_t read_le16(const uint8_t *data)
+{
+    return (uint16_t)((uint16_t)data[0] | ((uint16_t)data[1] << 8));
+}
+
+static uint32_t read_le32(const uint8_t *data)
+{
+    return (uint32_t)read_le16(data) | ((uint32_t)read_le16(data + 2) << 16);
+}
+
+static uint32_t crc32_bytes(const uint8_t *data, size_t length)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    while (length--) {
+        crc ^= *data++;
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = (crc >> 1) ^ ((0u - (crc & 1u)) & 0xEDB88320u);
+        }
+    }
+    return ~crc;
+}
+
 static const char *json_first_string(cJSON *obj, const char *const *names, size_t count)
 {
     if (!obj) return NULL;
@@ -186,6 +208,16 @@ static bool native_fmo_grid(const char *grid)
     return true;
 }
 
+ham_fmo_source_t ham_fmo_source_from_vendor(uint32_t vendor)
+{
+    /* FMO voice protocol: reserved (0x0000-0x0FFF) and formal/radio
+     * (0x3000-0xFFFFFFFF) vendors are RF/FMO hardware; experimental
+     * (0x1000-0x1FFF) and software (0x2000-0x2FFF) vendors are community
+     * clients. */
+    return vendor <= 0x0FFFu || vendor >= 0x3000u
+               ? HAM_FMO_SOURCE_FMO : HAM_FMO_SOURCE_SOFTWARE;
+}
+
 static ham_fmo_source_t classify_source(const char *raw_call, cJSON *data, const char *grid)
 {
     if (callsign_has_ai_prefix(raw_call)) return HAM_FMO_SOURCE_AI_PASSPORT;
@@ -209,6 +241,13 @@ static ham_fmo_source_t classify_source(const char *raw_call, cJSON *data, const
                 ascii_contains_ci(source, "web") || ascii_contains_ci(source, "app")) {
             return HAM_FMO_SOURCE_SOFTWARE;
         }
+    }
+
+    double vendor_value = 0.0;
+    if (json_number(data, "vendor", &vendor_value) &&
+            vendor_value >= 0.0 && vendor_value <= 4294967295.0 &&
+            (double)(uint32_t)vendor_value == vendor_value) {
+        return ham_fmo_source_from_vendor((uint32_t)vendor_value);
     }
 
     /* FMO 4.3.5 does not emit a source field. Native FMO hardware forwards a
@@ -590,6 +629,51 @@ bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json)
     }
     cJSON_Delete(root);
     return recognized;
+}
+
+bool ham_fmo_parse_voice_header(const uint8_t *data, size_t length,
+                                ham_fmo_voice_header_t *out)
+{
+    if (!data || !out || length < 81 || length > 1400) return false;
+    if (read_le16(data) != 1) return false;
+    if (read_le32(data + 30) != (uint32_t)length) return false;
+    const uint16_t frame_num = read_le16(data + 34);
+    if (frame_num == 0 || frame_num > (1400 - 64) / 17) return false;
+    const uint32_t checksum = read_le32(data + 36);
+    if (crc32_bytes(data + 64, length - 64) != checksum) return false;
+
+    memset(out, 0, sizeof(*out));
+    out->version = 1;
+    out->vendor = read_le32(data + 2);
+    out->uid = read_le32(data + 6);
+    char callsign[13] = {0};
+    memcpy(callsign, data + 10, 12);
+    copy_field(out->callsign, sizeof(out->callsign), callsign);
+    out->stream_begin_utc = read_le32(data + 22);
+    out->timestamp = read_le32(data + 26);
+    out->length = read_le32(data + 30);
+    out->frame_num = frame_num;
+    out->checksum = checksum;
+    out->smeter = data[40];
+    out->server_uid = read_le32(data + 41);
+    return true;
+}
+
+bool ham_fmo_apply_voice_packet(ham_fmo_view_t *view, const uint8_t *data,
+                                size_t length)
+{
+    if (!view) return false;
+    ham_fmo_voice_header_t header;
+    if (!ham_fmo_parse_voice_header(data, length, &header)) return false;
+    const ham_fmo_source_t source = callsign_has_ai_prefix(header.callsign)
+                                        ? HAM_FMO_SOURCE_AI_PASSPORT
+                                        : ham_fmo_source_from_vendor(header.vendor);
+    const char *call = callsign_without_ai_prefix(header.callsign);
+    if (view->current_callsign[0] && callsigns_equal(view->current_callsign, call))
+        view->current_source = source;
+    if (view->last_callsign[0] && callsigns_equal(view->last_callsign, call))
+        view->last_source = source;
+    return true;
 }
 
 uint32_t ham_fmo_count_qso_callsign(const char *json, const char *callsign)

@@ -35,6 +35,20 @@ typedef enum {
 } ham_fmo_source_t;
 
 typedef struct {
+    uint16_t version;
+    uint32_t vendor;
+    uint32_t uid;
+    char callsign[13];
+    uint32_t stream_begin_utc;
+    uint32_t timestamp;
+    uint32_t length;
+    uint16_t frame_num;
+    uint32_t checksum;
+    uint8_t smeter;
+    uint32_t server_uid;
+} ham_fmo_voice_header_t;
+
+typedef struct {
     char current_callsign[24];
     char grid[12];
     char last_callsign[24];
@@ -75,6 +89,17 @@ typedef struct {
 void ham_fmo_view_reset(ham_fmo_view_t *view);
 void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json);
 bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json);
+
+/** Classify an FMO voice packet source from its 32-bit vendor field. */
+ham_fmo_source_t ham_fmo_source_from_vendor(uint32_t vendor);
+
+/** Parse and validate the 64-byte FMO voice message header. */
+bool ham_fmo_parse_voice_header(const uint8_t *data, size_t length,
+                                ham_fmo_voice_header_t *out);
+
+/** Update matching current/last call source from a validated voice packet. */
+bool ham_fmo_apply_voice_packet(ham_fmo_view_t *view, const uint8_t *data,
+                                size_t length);
 
 int ham_fmo_build_station_current(char *out, size_t capacity);
 int ham_fmo_build_user_info(char *out, size_t capacity);

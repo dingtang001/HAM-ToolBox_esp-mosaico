@@ -124,6 +124,29 @@ static void test_exam(void)
     ham_exam_shutdown();
 }
 
+static void test_write_le16(uint8_t *out, uint16_t value)
+{
+    out[0] = (uint8_t)value;
+    out[1] = (uint8_t)(value >> 8);
+}
+
+static void test_write_le32(uint8_t *out, uint32_t value)
+{
+    test_write_le16(out, (uint16_t)value);
+    test_write_le16(out + 2, (uint16_t)(value >> 16));
+}
+
+static uint32_t test_crc32(const uint8_t *data, size_t length)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    while (length--) {
+        crc ^= *data++;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ ((0u - (crc & 1u)) & 0xEDB88320u);
+    }
+    return ~crc;
+}
+
 static void test_fmo(void)
 {
     ham_fmo_view_t view;
@@ -214,6 +237,68 @@ static void test_fmo(void)
         "{\"callsign\":\"TESTCLIENT\",\"sourceType\":\"software\","
         "\"grid\":\"PN25jc\",\"isSpeaking\":true}}");
     assert(view.current_source == HAM_FMO_SOURCE_SOFTWARE);
+
+    assert(ham_fmo_source_from_vendor(0x0000u) == HAM_FMO_SOURCE_FMO);
+    assert(ham_fmo_source_from_vendor(0x0FFFu) == HAM_FMO_SOURCE_FMO);
+    assert(ham_fmo_source_from_vendor(0x1000u) == HAM_FMO_SOURCE_SOFTWARE);
+    assert(ham_fmo_source_from_vendor(0x1791u) == HAM_FMO_SOURCE_SOFTWARE);
+    assert(ham_fmo_source_from_vendor(0x2FFFu) == HAM_FMO_SOURCE_SOFTWARE);
+    assert(ham_fmo_source_from_vendor(0x3000u) == HAM_FMO_SOURCE_FMO);
+    assert(ham_fmo_source_from_vendor(0xFFFFFFFFu) == HAM_FMO_SOURCE_FMO);
+
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"VENDOR-SW\",\"grid\":\"PM01eu\","
+        "\"vendor\":6033,\"isSpeaking\":true}}");
+    assert(view.current_source == HAM_FMO_SOURCE_SOFTWARE);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"VENDOR-RF\",\"grid\":\"PM01EU\","
+        "\"vendor\":12289,\"isSpeaking\":true}}");
+    assert(view.current_source == HAM_FMO_SOURCE_FMO);
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"P-AI\",\"grid\":\"PM01EU\","
+        "\"vendor\":12289,\"isSpeaking\":true}}");
+    assert(view.current_source == HAM_FMO_SOURCE_AI_PASSPORT);
+
+    uint8_t packet[81] = {0};
+    packet[0] = 1;
+    test_write_le32(packet + 2, 0x1791u);
+    test_write_le32(packet + 6, 2968u);
+    memcpy(packet + 10, "BI4RUX", 6);
+    test_write_le32(packet + 22, 1000u);
+    test_write_le32(packet + 26, 1200u);
+    test_write_le32(packet + 30, (uint32_t)sizeof(packet));
+    test_write_le16(packet + 34, 1u);
+    packet[40] = 0;
+    test_write_le32(packet + 41, 721u);
+    test_write_le16(packet + 64, 1u);
+    test_write_le16(packet + 66, 17u);
+    packet[72] = 1;
+    test_write_le16(packet + 73, 9u);
+    packet[80] = 0x5A;
+    test_write_le32(packet + 36,
+                    test_crc32(packet + 64, sizeof(packet) - 64));
+    ham_fmo_voice_header_t voice;
+    assert(ham_fmo_parse_voice_header(packet, sizeof(packet), &voice));
+    assert(voice.version == 1 && voice.vendor == 0x1791u);
+    assert(voice.uid == 2968u && voice.server_uid == 721u);
+    assert(strcmp(voice.callsign, "BI4RUX") == 0);
+    assert(voice.frame_num == 1 && voice.length == sizeof(packet));
+    assert(voice.stream_begin_utc == 1000u && voice.timestamp == 1200u);
+    assert(ham_fmo_source_from_vendor(voice.vendor) == HAM_FMO_SOURCE_SOFTWARE);
+    ham_fmo_view_t vendor_view;
+    ham_fmo_view_reset(&vendor_view);
+    ham_fmo_parse_event(&vendor_view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":{"
+        "\"callsign\":\"BI4RUX\",\"grid\":\"OM36tf\",\"isSpeaking\":true}}");
+    assert(vendor_view.current_source == HAM_FMO_SOURCE_FMO);
+    assert(ham_fmo_apply_voice_packet(&vendor_view, packet, sizeof(packet)));
+    assert(vendor_view.current_source == HAM_FMO_SOURCE_SOFTWARE);
+    packet[80] ^= 1;
+    assert(!ham_fmo_parse_voice_header(packet, sizeof(packet), &voice));
+
     assert(ham_fmo_parse_station(&view,
         "{\"type\":\"station\",\"subType\":\"getCurrentResponse\",\"data\":"
         "{\"uid\":441,\"name\":\"Harbin\"}}"));

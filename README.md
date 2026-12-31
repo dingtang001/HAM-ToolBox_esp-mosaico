@@ -15,7 +15,7 @@
 | CW 收发 | ASCII/数字/常用标点摩尔斯编码；点击输入框打开 480×480 九宫格键盘（字母/数字切换、连按换字母）；重置清空、确认与呼号常用模板；交互模块左键输入点、右键输入划；扬声器自动键发报、麦克风 Goertzel 音调解码与自适应 WPM。 |
 | 卫星跟踪 | 内置 17,015 颗 active 卫星快照并每日更新；按名称或 NORAD 编号检索并加入最多 32 颗关注列表。默认 3D 轨道页优先绘制关注卫星并高亮当前卫星；中央区域下滑进入关注列表，按到达头顶的时间排序；点击卫星进入方位、仰角、三次过境与频率详情页。 |
 | SSTV 收发 | 默认 Robot36、320×240 RGB565、8 kHz；接收时同步把原始音频保存为 NAND WAV，可用“重解录音”重新解码修正；可调用 ESP-Mosaico 摄像头取图并预览，扬声器发射摄像头/接收图或内置测试图案。 |
-| FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议；三页分别为通联主页、服务器列表和通联日志（每页 5 条）。服务器选择层及服务器页顶部提供“收藏 / 活跃 / 全部”标签，分别显示收藏置顶项、FMO `getActiveList` 活跃站点和完整站点列表；点击服务器卡片会弹出切换层并用绿色圆点表示在线。主页以居中大呼号显示当前/最近呼号，`★ 次数`/`NEW` 与远端地址胶囊在下方；距离和方位合并为一张罗盘卡，左侧按 8 个方向显示绿色圆环指针，右侧显示度数和距离；底部服务器卡片独立显示当前服务器，点击“报文”按钮可打开单独的“FMO 原始报文”窗口查看最近一次非本机 `qso/callsign` 原始 JSON。呼号颜色按每次事件数据判定：FMO 为橙色、软件客户端为白色、AI Passport 为蓝色；`P-` 前缀会从显示和日志匹配中删除并保留 AI 卡片图标，非 `P-` 事件按规范 Maidenhead 网格格式判定 FMO 或软件来源，不写死呼号。连接后通过 `user/getInfo` 读取本机呼号并过滤本机事件、日志与原始信息。当前呼入保留全屏弹出层，弹窗和主页地址均取对端网格反查到的省/市/区县而不是本机地址；新呼号进入立即替换，呼叫停止或点击弹窗后消失并返回 FMO 主页。 |
+| FMO 监控 | 兼容 54dashayu/esp32-fmo-companion 的 WebSocket 协议；三页分别为通联主页、服务器列表和通联日志（每页 5 条）。服务器选择层及服务器页顶部提供“收藏 / 活跃 / 全部”标签，分别显示收藏置顶项、FMO `getActiveList` 活跃站点和完整站点列表；点击服务器卡片会弹出切换层并用绿色圆点表示在线。主页以居中大呼号显示当前/最近呼号，`★ 次数`/`NEW` 与远端地址胶囊在下方；距离和方位合并为一张罗盘卡，左侧按 8 个方向显示绿色圆环指针，右侧显示度数和距离；底部服务器卡片独立显示当前服务器，点击“报文”按钮可打开单独的“FMO 原始报文”窗口查看最近一次非本机 `qso/callsign` 原始 JSON。呼号颜色按数据来源判定：AI Passport `P-` 前缀为蓝色；FMO 语音消息 `vendor` 位于 `0x0000–0x0FFF` 保留区或 `0x3000` 以上正式区时归为无线电/FMO 设备（橙色），位于 `0x1000–0x2FFF` 实验/软件社区区时归为软件设备（白色）；没有 `vendor` 的现有 `/events` 事件再回退到 Maidenhead 网格规则，不写死呼号。连接后通过 `user/getInfo` 读取本机呼号并过滤本机事件、日志与原始信息。当前呼入保留全屏弹出层，弹窗和主页地址均取对端网格反查到的省/市/区县而不是本机地址；新呼号进入立即替换，呼叫停止或点击弹窗后消失并返回 FMO 主页。 |
 
 页面通过板载 BMI270 的重力方向保持朝上，并用陀螺仪抑制移动过程中的误切换，支持 0/90/180/270 度自动旋转和触摸方向同步；关闭了左右倾斜/甩动翻页。菜单只显示“广播、设置、模考、卫星、SSTV、FMO”六个大字号入口，去掉了标题说明、返回按钮、底部描述和主页/菜单 dock。首页去除 IP 文字，时间放大并水平居中，天气卡片扩展到安全区底部；点击天气卡片进入详情页，左滑返回首页。界面按 Mosaico 480×480 圆角 AMOLED 可见区域和 BSP 示例的 28 px 安全边距布置内容。首页左滑进入菜单，菜单右滑回首页；进入子功能后，从左向右滑动返回菜单。屏幕左侧纵向滑动调整音量，右侧纵向滑动调整亮度，默认亮度由交互模块 LDR 光感自动映射；FMO/卫星子页面中央纵向滑动用于翻页。
 
@@ -51,7 +51,7 @@ ws://<host>/ws
 
 解析 qso/callsign、station/getCurrentResponse、station/getListResponse、station/getPinnedListResponse、station/getActiveListResponse、station/setCurrentResponse、config/getUserPhyDeviceNameResponse、config/getUserPhyAntResponse、user/getInfoResponse 和 qso/getListResponse。连接 `/ws` 后发送 `user/getInfo`，以 `getInfoResponse.callsign` 作为本机呼号过滤本机事件和日志，不写死呼号。当前呼号出现时，设备按 20 条一页扫描通联日志统计该呼号的历史通联次数；尚未确认时显示 `...`，确认无历史记录时显示 `NEW`。设备端把收藏/置顶列表合并到最前并按 UID 去重，同时单独保存活跃站点列表；当前服务器以 ● 标记、收藏项以 ★ 标记。当前版本只监控事件与站点，不订阅 /audio，也不发送通联音频。
 
-当前 FMO 4.3.5 的 `/events` 呼号事件只携带 `callsign`、`grid`、`isSpeaking`、`isHost`、`crossServer`，没有独立的 GPS 经纬度或远端设备字段；`grid` 是呼入事件的唯一位置信息，最近一次非本机 speaking 事件的完整 JSON 可通过主页“报文”按钮打开单独窗口核对。`/ws` 的本地 FMO 配置响应可分别读取 `config/getUserPhyDeviceNameResponse.data.deviceName`、`getUserPhyFreqResponse.data.freq`、`getUserPhyAntResponse.data.ant`、`getUserPhyAntHeightResponse.data.height` 和 `getCordinateResponse.data.latitude/longitude`。应用按每条事件独立判定来源：`P-` 前缀归为 AI Passport，并去掉前缀用于显示、统计和日志匹配；其余事件若携带规范六位/八位 Maidenhead 网格（前四位大写、后两位小写，如 `PM01eu`）归为 FMO 设备，全大写或空网格归为软件客户端。该规则不依赖呼号白名单，同一呼号在软件和 FMO 数据之间切换时会按事件即时变色；若未来事件增加 `source`/`sourceType`/`clientType`/`deviceType` 字段则优先采用。
+当前 FMO 4.3.5 的 `/events` 呼号事件只携带 `callsign`、`grid`、`isSpeaking`、`isHost`、`crossServer`，没有独立的 GPS 经纬度或远端设备字段；`grid` 是呼入事件的唯一位置信息，最近一次非本机 speaking 事件的完整 JSON 可通过主页“报文”按钮打开单独窗口核对。`/ws` 的本地 FMO 配置响应可分别读取 `config/getUserPhyDeviceNameResponse.data.deviceName`、`getUserPhyFreqResponse.data.freq`、`getUserPhyAntResponse.data.ant`、`getUserPhyAntHeightResponse.data.height` 和 `getCordinateResponse.data.latitude/longitude`。FMO 语音消息头（64B，小端序）中的 `vendor`（偏移 2，4B）用于可靠区分设备来源：保留区 `0x0000–0x0FFF` 与正式区 `0x3000–0xFFFFFFFF` 为无线电/FMO 硬件，实验区 `0x1000–0x1FFF` 与软件区 `0x2000–0x2FFF` 为社区/软件客户端；语音协议解析还会校验版本、总长、帧数和 CRC32。应用按每条事件独立判定来源：`P-` 前缀归为 AI Passport，并去掉前缀用于显示、统计和日志匹配；显式 `source` 字段或 `vendor` 优先；没有这些字段的现有事件若携带规范六位/八位 Maidenhead 网格（前四位大写、后两位小写，如 `PM01eu`）归为 FMO 设备，全大写或空网格归为软件客户端。该规则不依赖呼号白名单，同一呼号在软件和 FMO 数据之间切换时会按事件即时变色。
 
 FMO 主页地址胶囊和呼入弹窗都不使用本机定位，而是把当前/最近对端报文的 Maidenhead 网格转换为经纬度后用 BigDataCloud 反查省/市/区县，缓存当前网格结果；地址未返回时先显示网格，过长地址在固定视口内横向循环滚动。
 
@@ -118,9 +118,9 @@ Wi‑Fi 默认读取 Vibe Mode 共享配置；若通过局域网配置页重新�
 ## 已验证范围
 
 - 固件目标 esp32s31 完整编译通过。
-- 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、题目数量与答案、FMO JSON/收藏排序/活跃列表/来源与网格规则、`user/getInfoResponse` 本机呼号过滤、原始事件保留、17,015 颗目录检索及 ISS 过境计算、短波条件、四向重力姿态映射。
+- 可移植核心测试通过：CW 合成音流解码、Robot36 编码→解码闭环、题目数量与答案、FMO JSON/收藏排序/活跃列表/来源与网格规则、语音消息头 CRC32 与 `vendor` 来源区间、`user/getInfoResponse` 本机呼号过滤、原始事件保留、17,015 颗目录检索及 ISS 过境计算、短波条件、四向重力姿态映射。
 - GSP 原生模拟器交互场景通过，覆盖天气详情与左滑返回、主页 Wi‑Fi 图标城市位置头部、FMO 收藏/活跃/全部标签、弹窗点击收起、呼号颜色与远端地址绑定、8 向罗盘切换、服务器卡片与独立原始报文窗口、SSTV 录音状态与重解按钮。
-- 最新 esp32s31 固件已构建并安装：`ham_toolbox.bin` 为 9,180,032 字节，`ui_apps.bin` 为 1,043,704 字节，低于 1 MiB 分区上限。
+- 最新 esp32s31 固件已构建并安装：`ham_toolbox.bin` 为 9,180,288 字节，`ui_apps.bin` 为 1,042,448 字节，低于 1 MiB 分区上限。
 - 真机已验收主页城市/Wi‑Fi 图标布局、设备重启后正常模式、FMO 站点/事件通道、远程地址反查和原始报文显示；最新 Boot ID 启动后无崩溃。
 - 互动模块已改用官方 `mosaico_interact` 驱动，启动时清空 6 颗 WS2812 并将模块 LED 输出亮度固定为 0，按键/Dot-Dash 与 LDR 自动亮度继续工作；亮度命令改由 GSP 渲染线程串行写入 CO5300，避免与屏幕刷新争用 SPI 总线。
 - 仍需按使用环境和硬件操作继续验收：BMI270 实体转向后的面板/触摸跟随、设备内 HLS 输入回调的实际 CNR 播放、摄像头实际取帧效果、SSTV 射频链路、LDR 亮度肉眼观感、实体手指横向/纵向手势和 UART NMEA 外设。
