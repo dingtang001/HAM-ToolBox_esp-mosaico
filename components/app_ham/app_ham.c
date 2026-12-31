@@ -15,11 +15,13 @@
 #include "app_display.h"
 #endif
 #include "bundle_gsp.h"
+#include "fmo_china_map.h"
 #include "ham_exam.h"
 #include "ham_fmo.h"
 #include "ham_morse.h"
 #include "ham_sat.h"
 #include "ham_sat_catalog.h"
+#include "ham_sat_tracked.h"
 #include "ham_settings.h"
 #include "ham_shortwave.h"
 #include "ham_util.h"
@@ -36,7 +38,7 @@ static const char *TAG = "app_ham";
 #define TRANSITION_MS 220
 #define TRANSITION_STEP_MS 16
 #define TRANSITION_STEPS 14
-#define TRACKED_MAX 32
+#define TRACKED_MAX HAM_SAT_TRACKED_MAX
 #define SEARCH_PAGE_SIZE 5
 #define SAT_LIST_PAGE_SIZE 5
 #define SAT_ORBIT_MAX_VISIBLE 8
@@ -46,7 +48,6 @@ static const char *TAG = "app_ham";
 #define FMO_POPUP_ADDRESS_VIEW_WIDTH 384
 #define FMO_POPUP_ADDRESS_FONT_SIZE 24
 #define EXAM_MAGIC 0x48455831u
-#define TRACKED_MAGIC 0x48545231u
 
 #define COLOR_BG 0x08131Bu
 #define COLOR_CARD 0x11232Fu
@@ -112,7 +113,6 @@ static const unsigned s_page_ring[] = {
 typedef struct {
     uint32_t magic, index[3], total[3], correct[3], best[3];
 } stored_exam_t;
-typedef struct { uint32_t magic, count, ids[32]; } stored_tracked_t;
 typedef struct { ham_text_fn_t fn; char value[192]; } text_cache_t;
 typedef struct { ham_rgb_fn_t fn; uint32_t value; } color_cache_t;
 
@@ -209,6 +209,8 @@ struct app_ham {
     int fmo_compass_sector;
     uint32_t fmo_voice_last_tap_ms;
     bool fmo_popup_visible, fmo_server_popup_open;
+    bool fmo_map_valid, fmo_map_was_visible;
+    float fmo_map_my_lat, fmo_map_my_lon, fmo_map_peer_lat, fmo_map_peer_lon;
     unsigned fmo_picker_tab;
     int fmo_host_slot;
     void *fmo_scroll_timer;
@@ -282,7 +284,16 @@ static void remember_error(struct app_ham *s, esp_gsp_err_t err)
 static void copy_text(char *dst, size_t capacity, const char *src)
 {
     if (!dst || capacity == 0) return;
-    snprintf(dst, capacity, "%s", src ? src : "");
+    if (!src) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t length = 0;
+    while (length + 1 < capacity && src[length]) {
+        dst[length] = src[length];
+        length++;
+    }
+    dst[length] = '\0';
 }
 
 static esp_gsp_err_t set_text_cached(struct app_ham *s, ham_text_fn_t fn, const char *text)
@@ -353,10 +364,8 @@ static void default_exam(stored_exam_t *saved)
 
 static void default_tracked(struct app_ham *s)
 {
-    static const uint32_t defaults[] = {25544, 27607, 43017, 39444, 44909, 50466, 53109, 61781};
     memset(s->tracked, 0, sizeof(s->tracked));
-    s->tracked_count = sizeof(defaults) / sizeof(defaults[0]);
-    memcpy(s->tracked, defaults, sizeof(defaults));
+    s->tracked_count = ham_sat_tracked_defaults(s->tracked);
 }
 
 static void settings_load(struct app_ham *s)
@@ -428,11 +437,13 @@ static void tracked_load(struct app_ham *s)
     default_tracked(s);
 #ifdef ESP_PLATFORM
     nvs_handle_t nvs;
-    stored_tracked_t stored;
+    ham_sat_tracked_storage_t stored;
     size_t length = sizeof(stored);
     if (nvs_open("ham", NVS_READONLY, &nvs) == ESP_OK) {
         if (nvs_get_blob(nvs, "tracked", &stored, &length) == ESP_OK &&
-                stored.magic == TRACKED_MAGIC && stored.count > 0 && stored.count <= TRACKED_MAX) {
+                length == sizeof(stored) &&
+                stored.magic == HAM_SAT_TRACKED_MAGIC &&
+                stored.count <= TRACKED_MAX) {
             s->tracked_count = stored.count;
             memcpy(s->tracked, stored.ids, sizeof(s->tracked));
         }
@@ -446,7 +457,10 @@ static void tracked_save(struct app_ham *s)
 #ifdef ESP_PLATFORM
     nvs_handle_t nvs;
     if (nvs_open("ham", NVS_READWRITE, &nvs) == ESP_OK) {
-        stored_tracked_t stored = {.magic = TRACKED_MAGIC, .count = s->tracked_count};
+        ham_sat_tracked_storage_t stored = {
+            .magic = HAM_SAT_TRACKED_MAGIC,
+            .count = s->tracked_count,
+        };
         memcpy(stored.ids, s->tracked, sizeof(stored.ids));
         (void)nvs_set_blob(nvs, "tracked", &stored, sizeof(stored));
         (void)nvs_commit(nvs);
@@ -2754,6 +2768,7 @@ static void refresh_fmo(struct app_ham *s)
     const char *hero_call = "-";
     const char *hero_grid = "";
     bool hero_gps = false;
+    double hero_lat = 0.0, hero_lon = 0.0;
     ham_fmo_source_t hero_source = HAM_FMO_SOURCE_UNKNOWN;
     uint32_t hero_qso_count = 0;
     bool hero_qso_count_known = false;
@@ -2762,6 +2777,8 @@ static void refresh_fmo(struct app_ham *s)
         hero_call = fmo.view.current_callsign;
         hero_grid = fmo.view.grid;
         hero_gps = fmo.view.current_gps;
+        hero_lat = fmo.view.current_lat;
+        hero_lon = fmo.view.current_lon;
         hero_source = fmo.view.current_source;
         hero_qso_count = fmo.view.current_qso_count;
         hero_qso_count_known = fmo.view.current_qso_count_known;
@@ -2770,6 +2787,8 @@ static void refresh_fmo(struct app_ham *s)
         hero_call = fmo.view.last_callsign;
         hero_grid = fmo.view.last_grid;
         hero_gps = fmo.view.last_gps;
+        hero_lat = fmo.view.last_lat;
+        hero_lon = fmo.view.last_lon;
         hero_source = fmo.view.last_source;
         hero_qso_count = fmo.view.last_qso_count;
         hero_qso_count_known = fmo.view.last_qso_count_known;
@@ -2778,6 +2797,8 @@ static void refresh_fmo(struct app_ham *s)
         hero_call = fmo.view.current_callsign;
         hero_grid = fmo.view.grid;
         hero_gps = fmo.view.current_gps;
+        hero_lat = fmo.view.current_lat;
+        hero_lon = fmo.view.current_lon;
         hero_source = fmo.view.current_source;
         hero_qso_count = fmo.view.current_qso_count;
         hero_qso_count_known = fmo.view.current_qso_count_known;
@@ -2788,8 +2809,9 @@ static void refresh_fmo(struct app_ham *s)
     const bool hero_software = hero_source == HAM_FMO_SOURCE_SOFTWARE;
     set_text_cached(s, gsp_ham_toolbox_fmo_last_set_text, hero_call);
     set_color_cached(s, gsp_ham_toolbox_fmo_last_set_color_rgb888,
-                     hero_fmo ? COLOR_AMBER :
-                     (hero_ai ? COLOR_BLUE : COLOR_TEXT));
+                     active ? (hero_fmo ? COLOR_AMBER :
+                               (hero_ai ? COLOR_BLUE : COLOR_TEXT))
+                            : COLOR_MUTED);
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_MAIN_AI_BADGE, hero_ai);
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_MAIN_SOURCE_TEXT,
                     hero_fmo || hero_software);
@@ -2799,8 +2821,13 @@ static void refresh_fmo(struct app_ham *s)
     }
 
     const char *qth = "-";
-    if (hero_gps && fmo.remote_address.valid) {
-        qth = fmo.remote_address.text;
+    if (hero_gps) {
+        if (fmo.remote_address.valid) {
+            qth = fmo.remote_address.text;
+        } else {
+            snprintf(buffer, sizeof(buffer), "%.3f, %.3f", hero_lat, hero_lon);
+            qth = buffer;
+        }
     } else if (hero_grid[0]) {
         if (fmo.remote_address.valid &&
                 fmo_grid_matches(fmo.remote_address_grid, hero_grid)) {
@@ -2819,11 +2846,9 @@ static void refresh_fmo(struct app_ham *s)
     int satellites;
     effective_location(s, &local_lat, &local_lon, &local_alt, &nmea, &satellites);
     double distance = 0.0, bearing = 0.0;
-    if (hero_has_call && hero_gps && fmo.remote_address.valid) {
-        distance = geo_distance_km(local_lat, local_lon,
-                                   fmo.remote_address.lat, fmo.remote_address.lon);
-        bearing = geo_bearing_deg(local_lat, local_lon,
-                                  fmo.remote_address.lat, fmo.remote_address.lon);
+    if (hero_has_call && hero_gps) {
+        distance = geo_distance_km(local_lat, local_lon, hero_lat, hero_lon);
+        bearing = geo_bearing_deg(local_lat, local_lon, hero_lat, hero_lon);
         snprintf(buffer, sizeof(buffer), "%.0f°  %.0f km", bearing, distance);
         set_text_cached(s, gsp_ham_toolbox_fmo_bearing_set_text, buffer);
         const int sector = ((int)floor((bearing + 22.5) / 45.0)) & 7;
@@ -2871,16 +2896,63 @@ static void refresh_fmo(struct app_ham *s)
             set_text_cached(s, gsp_ham_toolbox_fmo_popup_source_text_set_text,
                             fmo_device ? "FMO" : "软件");
         }
+        const bool show_device = fmo.view.device[0] != '\0';
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_DEVICE,
+                        show_device);
+        if (show_device) {
+            set_text_cached(s, gsp_ham_toolbox_fmo_popup_device_set_text,
+                            fmo.view.device);
+        }
+        const bool show_antenna = fmo.view.antenna[0] != '\0';
+        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_ANTENNA,
+                        show_antenna);
+        if (show_antenna) {
+            set_text_cached(s, gsp_ham_toolbox_fmo_popup_antenna_set_text,
+                            fmo.view.antenna);
+        }
         fmo_render_popup_count(s, fmo.view.current_callsign,
                                fmo.view.current_qso_count,
                                fmo.view.current_qso_count_known);
-        snprintf(buffer, sizeof(buffer), "手台：%s",
-                 fmo.view.device[0] ? fmo.view.device : "—");
-        set_text_cached(s, gsp_ham_toolbox_fmo_popup_device_set_text, buffer);
-        snprintf(buffer, sizeof(buffer), "QTH/天线：%s",
-                 fmo.view.antenna[0] ? fmo.view.antenna : "—");
-        set_text_cached(s, gsp_ham_toolbox_fmo_popup_antenna_set_text, buffer);
+
+        double popup_peer_lat = 0.0, popup_peer_lon = 0.0;
+        bool popup_has_peer = false;
+        if (fmo.view.current_gps &&
+                fmo.view.current_lat >= -90.0 && fmo.view.current_lat <= 90.0 &&
+                fmo.view.current_lon >= -180.0 && fmo.view.current_lon <= 180.0) {
+            popup_peer_lat = fmo.view.current_lat;
+            popup_peer_lon = fmo.view.current_lon;
+            popup_has_peer = true;
+        } else if (fmo.view.grid[0] &&
+                   ham_grid_to_latlon(fmo.view.grid,
+                                      &popup_peer_lat, &popup_peer_lon)) {
+            popup_has_peer = true;
+        }
+        const bool local_valid =
+            local_lat >= -90.0 && local_lat <= 90.0 &&
+            local_lon >= -180.0 && local_lon <= 180.0;
+        const bool map_valid = local_valid && popup_has_peer;
+        const bool map_changed =
+            map_valid != s->fmo_map_valid ||
+            !s->fmo_map_was_visible ||
+            fabsf((float)local_lat - s->fmo_map_my_lat) > 0.00001f ||
+            fabsf((float)local_lon - s->fmo_map_my_lon) > 0.00001f ||
+            fabsf((float)popup_peer_lat - s->fmo_map_peer_lat) > 0.00001f ||
+            fabsf((float)popup_peer_lon - s->fmo_map_peer_lon) > 0.00001f;
+        s->fmo_map_valid = map_valid;
+        if (map_valid) {
+            s->fmo_map_my_lat = (float)local_lat;
+            s->fmo_map_my_lon = (float)local_lon;
+            s->fmo_map_peer_lat = (float)popup_peer_lat;
+            s->fmo_map_peer_lon = (float)popup_peer_lon;
+        }
+        if (map_changed) {
+            remember_error(s,
+                gsp_ham_toolbox_fmo_popup_map_canvas_invalidate(s->ui));
+        }
+    } else {
+        s->fmo_map_valid = false;
     }
+    s->fmo_map_was_visible = s->fmo_popup_visible;
 }
 
 static void refresh_fmo_servers(struct app_ham *s)
@@ -3297,6 +3369,102 @@ static void draw_sat_sky(const esp_gsp_canvas_surface_t *surface, void *ctx)
     }
 }
 
+static void fmo_map_marker(const esp_gsp_canvas_surface_t *surface,
+                           int full_w, int full_h, int x, int y, uint16_t color)
+{
+    for (int dy = -7; dy <= 7; ++dy) {
+        for (int dx = -7; dx <= 7; ++dx) {
+            if (dx * dx + dy * dy <= 49) {
+                canvas_put_full(surface, full_w, full_h, x + dx, y + dy,
+                                rgb565(8, 20, 28));
+            }
+        }
+    }
+    for (int dy = -5; dy <= 5; ++dy) {
+        for (int dx = -5; dx <= 5; ++dx) {
+            if (dx * dx + dy * dy <= 25) {
+                canvas_put_full(surface, full_w, full_h, x + dx, y + dy, color);
+            }
+        }
+    }
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            if (dx * dx + dy * dy <= 4) {
+                canvas_put_full(surface, full_w, full_h, x + dx, y + dy,
+                                rgb565(242, 247, 248));
+            }
+        }
+    }
+}
+
+static void draw_fmo_popup_map(const esp_gsp_canvas_surface_t *surface, void *ctx)
+{
+    struct app_ham *s = ctx;
+    if (!surface || !surface->pixels) return;
+    const int full_w = 432, full_h = 432;
+    canvas_fill(surface, rgb565(13, 32, 45));
+    if (!s || !s->fmo_map_valid) return;
+
+    const int map_x0 = 16, map_x1 = 416;
+    const int map_y0 = 220, map_y1 = 358;
+    const float cx = (map_x0 + map_x1) * 0.5f;
+    const float cy = (map_y0 + map_y1) * 0.5f;
+    const float lon_scale = 0.80f;
+    const float my_lat = s->fmo_map_my_lat;
+    const float my_lon = s->fmo_map_my_lon;
+    const float peer_lat = s->fmo_map_peer_lat;
+    const float peer_lon = s->fmo_map_peer_lon;
+    const float mid_lat = (my_lat + peer_lat) * 0.5f;
+    const float mid_lon = (my_lon + peer_lon) * 0.5f;
+    const float dx = fabsf(peer_lon - my_lon) * lon_scale;
+    const float dy = fabsf(peer_lat - my_lat);
+    const float avail_w = (float)(map_x1 - map_x0 - 40);
+    const float avail_h = (float)(map_y1 - map_y0 - 32);
+    float scale = 1e6f;
+    if (dx > 0.05f) scale = fminf(scale, avail_w / dx);
+    if (dy > 0.05f) scale = fminf(scale, avail_h / dy);
+    const float max_scale = avail_h / 12.0f;
+    if (scale > max_scale) scale = max_scale;
+    if (scale < 4.0f) scale = 4.0f;
+
+    const int16_t *points = fmo_china_map_points;
+    const uint16_t province_color = rgb565(28, 67, 88);
+    for (unsigned r = 0; r < fmo_china_map_ring_count; ++r) {
+        const fmo_china_map_ring_t *ring = &fmo_china_map_rings[r];
+        if (!ring->count) continue;
+        int prev_x = 0, prev_y = 0, first_x = 0, first_y = 0;
+        for (unsigned i = 0; i < ring->count; ++i) {
+            const size_t index = ((size_t)ring->offset + i) * 2U;
+            const float lon = points[index] / 100.0f;
+            const float lat = points[index + 1] / 100.0f;
+            const int x = (int)lroundf(cx + (lon - mid_lon) * lon_scale * scale);
+            const int y = (int)lroundf(cy - (lat - mid_lat) * scale);
+            if (i == 0) {
+                first_x = x;
+                first_y = y;
+            } else {
+                canvas_line_full(surface, full_w, full_h, prev_x, prev_y, x, y,
+                                 province_color);
+            }
+            prev_x = x;
+            prev_y = y;
+        }
+        canvas_line_full(surface, full_w, full_h, prev_x, prev_y, first_x, first_y,
+                         province_color);
+    }
+
+    const int my_x = (int)lroundf(cx + (my_lon - mid_lon) * lon_scale * scale);
+    const int my_y = (int)lroundf(cy - (my_lat - mid_lat) * scale);
+    const int peer_x = (int)lroundf(cx + (peer_lon - mid_lon) * lon_scale * scale);
+    const int peer_y = (int)lroundf(cy - (peer_lat - mid_lat) * scale);
+    const uint16_t line_color = rgb565(170, 208, 224);
+    canvas_line_full(surface, full_w, full_h, my_x, my_y, peer_x, peer_y, line_color);
+    canvas_line_full(surface, full_w, full_h, my_x + 1, my_y, peer_x + 1, peer_y, line_color);
+    canvas_line_full(surface, full_w, full_h, my_x, my_y + 1, peer_x, peer_y + 1, line_color);
+    fmo_map_marker(surface, full_w, full_h, my_x, my_y, rgb565(81, 214, 196));
+    fmo_map_marker(surface, full_w, full_h, peer_x, peer_y, rgb565(255, 180, 84));
+}
+
 static void draw_sstv_canvas(const esp_gsp_canvas_surface_t *surface, void *ctx)
 {
     struct app_ham *s = ctx;
@@ -3558,9 +3726,13 @@ static void tick(esp_gsp_handle_t ui, void *ctx)
     if (settings_version != s->settings_version) {
         s->settings_version = settings_version;
         settings_load(s);
+        tracked_load(s);
+        if (s->tracked_count == 0 || s->sat_selected >= s->tracked_count)
+            s->sat_selected = 0;
         app_media_set_weather_location(s->settings.lat, s->settings.lon, s->settings.alt_m);
         app_media_radio_set_volume(s->settings.volume);
         s->sat_dirty = true;
+        s->sat_gp_valid = false;
     }
 #endif
 #ifndef ESP_PLATFORM
@@ -4241,6 +4413,8 @@ esp_gsp_err_t app_ham_create(esp_gsp_handle_t ui, app_ham_handle_t *out_handle)
     (void)host_catalog_load();
 #endif
     remember_error(s, gsp_ham_toolbox_sat_sky_canvas_set_draw_cb(ui, draw_sat_sky, s));
+    remember_error(s, gsp_ham_toolbox_fmo_popup_map_canvas_set_draw_cb(
+                           ui, draw_fmo_popup_map, s));
     remember_error(s, gsp_ham_toolbox_sstv_canvas_canvas_set_draw_cb(ui, draw_sstv_canvas, s));
     refresh_page(s, PG_HOME);
     s->timer = esp_gsp_timer_create(ui, TICK_MS, tick, s);

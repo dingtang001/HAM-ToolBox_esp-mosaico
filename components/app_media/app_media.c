@@ -40,6 +40,7 @@
 #include "ham_morse.h"
 #include "ham_sat.h"
 #include "ham_sat_catalog.h"
+#include "ham_sat_tracked.h"
 #include "ham_util.h"
 #include "mosaico_nand_storage.h"
 #include "mosaico_module_camera.h"

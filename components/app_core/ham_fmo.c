@@ -171,21 +171,70 @@ static void copy_aprs_value(char *dst, size_t capacity, const char *src, size_t 
     dst[length] = '\0';
 }
 
+static bool parse_aprs_position(const char *payload, double *lat, double *lon)
+{
+    if (!payload || !lat || !lon) return false;
+    const char *p = payload;
+    if (*p == '!' || *p == '=') {
+        p++;
+    } else if (*p == '@' || *p == '/') {
+        p += 8;
+    } else {
+        return false;
+    }
+    for (int i = 0; i < 7; ++i) {
+        if (i == 4) {
+            if (p[i] != '.') return false;
+        } else if (!isdigit((unsigned char)p[i])) {
+            return false;
+        }
+    }
+    if (p[7] != 'N' && p[7] != 'S') return false;
+    const int lat_deg = (p[0] - '0') * 10 + (p[1] - '0');
+    const double lat_min = (p[2] - '0') * 10 + (p[3] - '0') +
+                           ((p[5] - '0') * 10 + (p[6] - '0')) / 100.0;
+    if (lat_deg > 90 || lat_min >= 60.0) return false;
+    double latitude = lat_deg + lat_min / 60.0;
+    if (p[7] == 'S') latitude = -latitude;
+    p += 9;
+    for (int i = 0; i < 8; ++i) {
+        if (i == 5) {
+            if (p[i] != '.') return false;
+        } else if (!isdigit((unsigned char)p[i])) {
+            return false;
+        }
+    }
+    if (p[8] != 'E' && p[8] != 'W') return false;
+    const int lon_deg = (p[0] - '0') * 100 + (p[1] - '0') * 10 + (p[2] - '0');
+    const double lon_min = (p[3] - '0') * 10 + (p[4] - '0') +
+                           ((p[6] - '0') * 10 + (p[7] - '0')) / 100.0;
+    if (lon_deg > 180 || lon_min >= 60.0) return false;
+    double longitude = lon_deg + lon_min / 60.0;
+    if (p[8] == 'W') longitude = -longitude;
+    *lat = latitude;
+    *lon = longitude;
+    return true;
+}
+
 bool ham_fmo_parse_aprs_beacon(const char *line, char *callsign,
                                size_t callsign_capacity, char *rig,
                                size_t rig_capacity, char *antenna,
-                               size_t antenna_capacity)
+                               size_t antenna_capacity, bool *has_position,
+                               double *lat, double *lon)
 {
     if (callsign && callsign_capacity) callsign[0] = '\0';
     if (rig && rig_capacity) rig[0] = '\0';
     if (antenna && antenna_capacity) antenna[0] = '\0';
+    if (has_position) *has_position = false;
+    if (lat) *lat = 0.0;
+    if (lon) *lon = 0.0;
     if (!line || !callsign || callsign_capacity == 0) return false;
     const char *gt = strchr(line, '>');
     if (!gt) return false;
     const char *src = line;
     while (src < gt && (*src == ' ' || *src == '\t')) src++;
     size_t length = 0;
-    while (src < gt && *src != '-' && *src != ' ' && *src != '\t' &&
+    while (src < gt && *src != ' ' && *src != '\t' &&
            length + 1 < callsign_capacity) {
         callsign[length++] = (char)toupper((unsigned char)*src++);
     }
@@ -198,6 +247,12 @@ bool ham_fmo_parse_aprs_beacon(const char *line, char *callsign,
     if (!colon) return false;
     const char *beacon = strstr(colon + 1, "FMO-V4,BEACON,");
     if (!beacon) return false;
+    double parsed_lat = 0.0, parsed_lon = 0.0;
+    if (parse_aprs_position(colon + 1, &parsed_lat, &parsed_lon)) {
+        if (has_position) *has_position = true;
+        if (lat) *lat = parsed_lat;
+        if (lon) *lon = parsed_lon;
+    }
     const char *p = beacon;
     while (*p) {
         const char *end = strchr(p, ',');

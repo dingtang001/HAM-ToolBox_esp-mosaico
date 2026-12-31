@@ -57,6 +57,9 @@ CONFIG_ESP_TASK_WDT_INIT=n
 CONFIG_APP_PROJECT_VER_FROM_CONFIG=y
 CONFIG_APP_PROJECT_VER="1.0.0"
 
+# FMO popup map, satellite sky and SSTV preview coexist in the single GSP scene.
+CONFIG_ESP_GSP_CANVAS_SLOTS=3
+
 CONFIG_TINYUSB_CDC_COUNT=2
 
 # HAM Toolbox: shared NAND volume for the daily satellite catalog and SSTV images.

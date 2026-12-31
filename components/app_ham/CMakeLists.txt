@@ -1,4 +1,4 @@
-﻿idf_component_register(SRCS "app_ham.c"
+﻿idf_component_register(SRCS "app_ham.c" "fmo_china_map.c"
     INCLUDE_DIRS "include"
     REQUIRES esp-gsp app_core app_media esp_timer nvs_flash log esp_iris
     PRIV_REQUIRES app_display)

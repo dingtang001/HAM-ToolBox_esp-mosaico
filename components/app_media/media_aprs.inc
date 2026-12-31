@@ -11,7 +11,7 @@
 #define APRS_REACH_PATH "/nand/ham_toolbox/aprs_reach.bin"
 #define APRS_REACH_TMP_PATH "/nand/ham_toolbox/aprs_reach.tmp"
 #define APRS_REACH_MAGIC 0x41505231u
-#define APRS_REACH_VERSION 1u
+#define APRS_REACH_VERSION 2u
 #define APRS_REACH_UPDATE_INTERVAL_SEC (2LL * 60LL * 60LL)
 
 typedef struct {
@@ -26,6 +26,10 @@ typedef struct {
     char rig[48];
     char antenna[48];
     int64_t updated_unix;
+    int32_t lat_e6;
+    int32_t lon_e6;
+    uint8_t has_position;
+    uint8_t reserved[3];
 } aprs_reach_entry_t;
 
 static aprs_reach_entry_t *s_aprs_reach;
@@ -52,7 +56,7 @@ static void aprs_normalize_callsign(const char *src, char *out, size_t capacity)
     if (!src) return;
     while (*src == ' ' || *src == '\t') src++;
     size_t length = 0;
-    while (*src && *src != '-' && *src != '>' && *src != ',' &&
+    while (*src && *src != '>' && *src != ',' &&
            *src != ' ' && *src != '\t' && length + 1 < capacity) {
         out[length++] = (char)toupper((unsigned char)*src++);
     }
@@ -70,14 +74,47 @@ static bool aprs_callsign_equal_ci(const char *a, const char *b)
     return *a == '\0' && *b == '\0';
 }
 
+static const char *aprs_callsign_ssid(const char *callsign)
+{
+    if (!callsign) return NULL;
+    const char *dash = strchr(callsign, '-');
+    return dash && dash[1] ? dash + 1 : NULL;
+}
+
+static bool aprs_callsign_base_equal(const char *a, const char *b)
+{
+    if (!a || !b) return false;
+    const char *a_ssid = strchr(a, '-');
+    const char *b_ssid = strchr(b, '-');
+    const size_t a_len = a_ssid ? (size_t)(a_ssid - a) : strlen(a);
+    const size_t b_len = b_ssid ? (size_t)(b_ssid - b) : strlen(b);
+    if (a_len == 0 || a_len != b_len) return false;
+    for (size_t i = 0; i < a_len; ++i) {
+        if (toupper((unsigned char)a[i]) != toupper((unsigned char)b[i]))
+            return false;
+    }
+    return true;
+}
+
 static const aprs_reach_entry_t *aprs_reach_find_locked(const char *callsign)
 {
     if (!s_aprs_reach || !callsign || !callsign[0]) return NULL;
+    char normalized[24] = {0};
+    aprs_normalize_callsign(callsign, normalized, sizeof(normalized));
+    if (!normalized[0]) return NULL;
     for (size_t i = 0; i < s_aprs_reach_count; ++i) {
-        if (aprs_callsign_equal_ci(s_aprs_reach[i].callsign, callsign))
+        if (aprs_callsign_equal_ci(s_aprs_reach[i].callsign, normalized))
             return &s_aprs_reach[i];
     }
-    return NULL;
+    const bool wants_ssid = aprs_callsign_ssid(normalized) != NULL;
+    const aprs_reach_entry_t *best = NULL;
+    for (size_t i = 0; i < s_aprs_reach_count; ++i) {
+        const aprs_reach_entry_t *entry = &s_aprs_reach[i];
+        if (!aprs_callsign_base_equal(entry->callsign, normalized)) continue;
+        if (wants_ssid && aprs_callsign_ssid(entry->callsign)) continue;
+        if (!best || entry->updated_unix > best->updated_unix) best = entry;
+    }
+    return best;
 }
 
 static void aprs_reach_apply_to_view_locked(ham_fmo_view_t *view, bool overwrite)
@@ -89,6 +126,15 @@ static void aprs_reach_apply_to_view_locked(ham_fmo_view_t *view, bool overwrite
         copy_text(view->device, sizeof(view->device), entry->rig);
     if (entry->antenna[0] && (overwrite || !view->antenna[0]))
         copy_text(view->antenna, sizeof(view->antenna), entry->antenna);
+    if (entry->has_position) {
+        const double lat = entry->lat_e6 / 1000000.0;
+        const double lon = entry->lon_e6 / 1000000.0;
+        if (lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0) {
+            view->current_lat = lat;
+            view->current_lon = lon;
+            view->current_gps = true;
+        }
+    }
 }
 
 static void aprs_reach_apply_locked(ham_fmo_view_t *view)
@@ -150,7 +196,16 @@ static void aprs_reach_load(void)
                     entry.callsign[sizeof(entry.callsign) - 1] = '\0';
                     entry.rig[sizeof(entry.rig) - 1] = '\0';
                     entry.antenna[sizeof(entry.antenna) - 1] = '\0';
-                    if (!entry.callsign[0] || (!entry.rig[0] && !entry.antenna[0])) continue;
+                    if (entry.has_position > 1) entry.has_position = 0;
+                    if (entry.has_position &&
+                            (entry.lat_e6 < -90000000 || entry.lat_e6 > 90000000 ||
+                             entry.lon_e6 < -180000000 || entry.lon_e6 > 180000000)) {
+                        entry.has_position = 0;
+                    }
+                    if (!entry.callsign[0] ||
+                            (!entry.rig[0] && !entry.antenna[0] && !entry.has_position)) {
+                        continue;
+                    }
                     size_t existing = s_aprs_reach_count;
                     for (size_t j = 0; j < s_aprs_reach_count; ++j) {
                         if (aprs_callsign_equal_ci(s_aprs_reach[j].callsign, entry.callsign)) {
@@ -174,15 +229,25 @@ static void aprs_reach_load(void)
              (unsigned)s_aprs_reach_count);
 }
 
-static void aprs_reach_update(const char *callsign, const char *rig, const char *antenna)
+static void aprs_reach_update(const char *callsign, const char *rig,
+                              const char *antenna, bool has_position,
+                              double lat, double lon)
 {
     if (!s_aprs_reach || !callsign || !callsign[0]) return;
-    if ((!rig || !rig[0]) && (!antenna || !antenna[0])) return;
+    if (has_position &&
+            (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0)) {
+        has_position = false;
+    }
+    if ((!rig || !rig[0]) && (!antenna || !antenna[0]) && !has_position) return;
     char normalized[24] = {0};
     aprs_normalize_callsign(callsign, normalized, sizeof(normalized));
     if (!normalized[0]) return;
 
     const int64_t now = (int64_t)time(NULL);
+    const int32_t lat_e6 = has_position
+                               ? (int32_t)llround(lat * 1000000.0) : 0;
+    const int32_t lon_e6 = has_position
+                               ? (int32_t)llround(lon * 1000000.0) : 0;
     bool changed = false;
     bool accepted = false;
     aprs_reach_entry_t *snapshot = NULL;
@@ -190,7 +255,7 @@ static void aprs_reach_update(const char *callsign, const char *rig, const char 
     lock_media();
     size_t index = s_aprs_reach_count;
     for (size_t i = 0; i < s_aprs_reach_count; ++i) {
-        if (strcmp(s_aprs_reach[i].callsign, normalized) == 0) {
+        if (aprs_callsign_equal_ci(s_aprs_reach[i].callsign, normalized)) {
             index = i;
             break;
         }
@@ -215,6 +280,11 @@ static void aprs_reach_update(const char *callsign, const char *rig, const char 
         if (antenna && antenna[0])
             copy_text(s_aprs_reach[index].antenna,
                       sizeof(s_aprs_reach[index].antenna), antenna);
+        if (has_position) {
+            s_aprs_reach[index].has_position = 1;
+            s_aprs_reach[index].lat_e6 = lat_e6;
+            s_aprs_reach[index].lon_e6 = lon_e6;
+        }
         s_aprs_reach[index].updated_unix = now;
         changed = true;
         accepted = true;
@@ -230,18 +300,35 @@ static void aprs_reach_update(const char *callsign, const char *rig, const char 
             changed = true;
             accepted = true;
         }
+        if (has_position && !entry->has_position) {
+            entry->has_position = 1;
+            entry->lat_e6 = lat_e6;
+            entry->lon_e6 = lon_e6;
+            changed = true;
+            accepted = true;
+        }
         if (!accepted &&
                 now > entry->updated_unix + APRS_REACH_UPDATE_INTERVAL_SEC) {
             const bool rig_differs =
                 rig && rig[0] && strcmp(entry->rig, rig) != 0;
             const bool antenna_differs =
                 antenna && antenna[0] && strcmp(entry->antenna, antenna) != 0;
+            const bool position_differs =
+                has_position &&
+                (!entry->has_position || entry->lat_e6 != lat_e6 ||
+                 entry->lon_e6 != lon_e6);
             if (rig_differs) {
                 copy_text(entry->rig, sizeof(entry->rig), rig);
                 changed = true;
             }
             if (antenna_differs) {
                 copy_text(entry->antenna, sizeof(entry->antenna), antenna);
+                changed = true;
+            }
+            if (position_differs) {
+                entry->has_position = 1;
+                entry->lat_e6 = lat_e6;
+                entry->lon_e6 = lon_e6;
                 changed = true;
             }
             entry->updated_unix = now;
@@ -261,8 +348,13 @@ static void aprs_reach_update(const char *callsign, const char *rig, const char 
         heap_caps_free(snapshot);
     }
     if (changed) {
-        ESP_LOGI(TAG, "APRS BEACON %s: RIG=%s ANT/QTH=%s", normalized,
-                 rig ? rig : "", antenna ? antenna : "");
+        if (has_position) {
+            ESP_LOGI(TAG, "APRS BEACON %s: RIG=%s ANT/QTH=%s POS=%.5f,%.5f",
+                     normalized, rig ? rig : "", antenna ? antenna : "", lat, lon);
+        } else {
+            ESP_LOGI(TAG, "APRS BEACON %s: RIG=%s ANT/QTH=%s", normalized,
+                     rig ? rig : "", antenna ? antenna : "");
+        }
     }
 }
 
@@ -314,10 +406,13 @@ static void aprs_handle_line(const char *line)
     char callsign[24] = {0};
     char rig[48] = {0};
     char antenna[48] = {0};
+    bool has_position = false;
+    double lat = 0.0, lon = 0.0;
     if (!ham_fmo_parse_aprs_beacon(line, callsign, sizeof(callsign),
-                                   rig, sizeof(rig), antenna, sizeof(antenna)))
+                                   rig, sizeof(rig), antenna, sizeof(antenna),
+                                   &has_position, &lat, &lon))
         return;
-    aprs_reach_update(callsign, rig, antenna);
+    aprs_reach_update(callsign, rig, antenna, has_position, lat, lon);
 }
 
 static void aprs_is_session(int fd, const char *owner)

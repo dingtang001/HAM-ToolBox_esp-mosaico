@@ -3,6 +3,7 @@
 #include "ham_settings.h"
 
 #define HAM_WEB_BODY_MAX 2048
+#define WEB_SAT_PAGE_SIZE 16
 
 extern const uint8_t ham_web_start[] asm("_binary_web_html_start");
 extern const uint8_t ham_web_end[] asm("_binary_web_html_end");
@@ -86,6 +87,15 @@ static esp_err_t web_send_error(httpd_req_t *req, const char *status, const char
     return web_send_json(req, root);
 }
 
+static app_media_fmo_t *web_fmo_snapshot_alloc(void)
+{
+    app_media_fmo_t *snapshot = heap_caps_malloc(
+        sizeof(*snapshot), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!snapshot) snapshot = malloc(sizeof(*snapshot));
+    if (snapshot) app_media_fmo_get(snapshot);
+    return snapshot;
+}
+
 static char *web_read_body(httpd_req_t *req)
 {
     if (req->content_len <= 0 || req->content_len >= HAM_WEB_BODY_MAX) return NULL;
@@ -130,6 +140,243 @@ static bool web_opt_string(const cJSON *root, const char *key, char *out, size_t
     return true;
 }
 
+static int web_hex_digit(char ch)
+{
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+}
+
+static void web_url_decode(const char *src, char *dst, size_t capacity)
+{
+    if (!dst || capacity == 0) return;
+    dst[0] = '\0';
+    if (!src) return;
+    size_t written = 0;
+    for (size_t i = 0; src[i] && written + 1 < capacity; ++i) {
+        char ch = src[i];
+        if (ch == '+') {
+            dst[written++] = ' ';
+        } else if (ch == '%' && src[i + 1] && src[i + 2]) {
+            const int hi = web_hex_digit(src[i + 1]);
+            const int lo = web_hex_digit(src[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                dst[written++] = (char)((hi << 4) | lo);
+                i += 2;
+            } else {
+                dst[written++] = ch;
+            }
+        } else {
+            dst[written++] = ch;
+        }
+    }
+    dst[written] = '\0';
+}
+
+static void web_tracked_load(uint32_t ids[HAM_SAT_TRACKED_MAX], unsigned *count)
+{
+    if (!ids || !count) return;
+    *count = ham_sat_tracked_defaults(ids);
+    nvs_handle_t nvs;
+    ham_sat_tracked_storage_t stored = {0};
+    size_t length = sizeof(stored);
+    if (nvs_open("ham", NVS_READONLY, &nvs) != ESP_OK) return;
+    const esp_err_t err = nvs_get_blob(nvs, "tracked", &stored, &length);
+    nvs_close(nvs);
+    if (err != ESP_OK || length != sizeof(stored) ||
+            stored.magic != HAM_SAT_TRACKED_MAGIC ||
+            stored.count > HAM_SAT_TRACKED_MAX) return;
+    unsigned written = 0;
+    for (unsigned i = 0; i < stored.count; ++i) {
+        const uint32_t id = stored.ids[i];
+        if (id == 0) continue;
+        bool duplicate = false;
+        for (unsigned j = 0; j < written; ++j) {
+            if (ids[j] == id) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) ids[written++] = id;
+    }
+    *count = written;
+}
+
+static esp_err_t web_tracked_store(const uint32_t ids[HAM_SAT_TRACKED_MAX],
+                                   unsigned count)
+{
+    if (!ids || count > HAM_SAT_TRACKED_MAX) return ESP_ERR_INVALID_ARG;
+    ham_sat_tracked_storage_t stored = {
+        .magic = HAM_SAT_TRACKED_MAGIC,
+        .count = count,
+    };
+    if (count > 0) memcpy(stored.ids, ids, count * sizeof(ids[0]));
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open("ham", NVS_READWRITE, &nvs);
+    if (err != ESP_OK) return err;
+    err = nvs_set_blob(nvs, "tracked", &stored, sizeof(stored));
+    if (err == ESP_OK) err = nvs_commit(nvs);
+    nvs_close(nvs);
+    return err;
+}
+
+static cJSON *web_tracked_json(const uint32_t ids[HAM_SAT_TRACKED_MAX],
+                               unsigned count)
+{
+    cJSON *array = cJSON_CreateArray();
+    if (!array) return NULL;
+    for (unsigned i = 0; i < count; ++i) {
+        ham_sat_gp_t info = {0};
+        const bool found = app_media_sat_find(ids[i], &info);
+        cJSON *item = cJSON_CreateObject();
+        if (!item) {
+            cJSON_Delete(array);
+            return NULL;
+        }
+        cJSON_AddNumberToObject(item, "norad", (double)ids[i]);
+        cJSON_AddStringToObject(item, "name", found ? info.name : "未知卫星");
+        cJSON_AddItemToArray(array, item);
+    }
+    return array;
+}
+
+static esp_err_t web_satellites_get_handler(httpd_req_t *req)
+{
+    char query[192] = {0};
+    char encoded_query[64] = {0};
+    char search[64] = {0};
+    char offset_text[16] = {0};
+    const size_t query_length = httpd_req_get_url_query_len(req);
+    if (query_length > 0) {
+        if (query_length >= sizeof(query) ||
+                httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK) {
+            return web_send_error(req, "400 Bad Request", "查询参数过长");
+        }
+        if (httpd_query_key_value(query, "q", encoded_query,
+                                  sizeof(encoded_query)) == ESP_OK) {
+            web_url_decode(encoded_query, search, sizeof(search));
+        }
+        if (httpd_query_key_value(query, "offset", offset_text,
+                                  sizeof(offset_text)) != ESP_OK) {
+            offset_text[0] = '\0';
+        }
+    }
+    size_t offset = 0;
+    if (offset_text[0]) {
+        char *end = NULL;
+        const unsigned long parsed = strtoul(offset_text, &end, 10);
+        if (!end || *end || parsed > 1000000UL) offset = 0;
+        else offset = (size_t)parsed;
+    }
+
+    ham_sat_gp_t results[WEB_SAT_PAGE_SIZE] = {0};
+    size_t total = 0;
+    const size_t count = app_media_sat_search(
+        search, offset, results, WEB_SAT_PAGE_SIZE, &total);
+    uint32_t tracked[HAM_SAT_TRACKED_MAX] = {0};
+    unsigned tracked_count = 0;
+    web_tracked_load(tracked, &tracked_count);
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON *tracked_array = web_tracked_json(tracked, tracked_count);
+    cJSON *result_array = cJSON_CreateArray();
+    if (!root || !tracked_array || !result_array) {
+        cJSON_Delete(root);
+        cJSON_Delete(tracked_array);
+        cJSON_Delete(result_array);
+        return web_send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    cJSON_AddNumberToObject(root, "catalog_count", (double)app_media_sat_count());
+    cJSON_AddNumberToObject(root, "tracked_count", tracked_count);
+    cJSON_AddNumberToObject(root, "tracked_max", HAM_SAT_TRACKED_MAX);
+    cJSON_AddNumberToObject(root, "total", (double)total);
+    cJSON_AddNumberToObject(root, "offset", (double)offset);
+    cJSON_AddStringToObject(root, "query", search);
+    cJSON_AddItemToObject(root, "tracked", tracked_array);
+    for (size_t i = 0; i < count; ++i) {
+        cJSON *item = cJSON_CreateObject();
+        if (!item) {
+            cJSON_Delete(root);
+            cJSON_Delete(result_array);
+            return web_send_error(req, "500 Internal Server Error", "out of memory");
+        }
+        cJSON_AddNumberToObject(item, "norad", (double)results[i].norad);
+        cJSON_AddStringToObject(item, "name", results[i].name);
+        cJSON_AddItemToArray(result_array, item);
+    }
+    cJSON_AddItemToObject(root, "results", result_array);
+    return web_send_json(req, root);
+}
+
+static esp_err_t web_satellites_post_handler(httpd_req_t *req)
+{
+    char *body = web_read_body(req);
+    if (!body) return web_send_error(req, "400 Bad Request", "invalid request body");
+    cJSON *root = cJSON_Parse(body);
+    mbedtls_platform_zeroize(body, HAM_WEB_BODY_MAX);
+    free(body);
+    if (!root || !cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return web_send_error(req, "400 Bad Request", "invalid JSON");
+    }
+    const cJSON *array = cJSON_GetObjectItemCaseSensitive(root, "tracked");
+    if (!cJSON_IsArray(array)) {
+        cJSON_Delete(root);
+        return web_send_error(req, "400 Bad Request", "缺少 tracked 数组");
+    }
+    const int items = cJSON_GetArraySize(array);
+    if (items < 0 || items > HAM_SAT_TRACKED_MAX) {
+        cJSON_Delete(root);
+        return web_send_error(req, "400 Bad Request", "关注卫星最多 32 颗");
+    }
+    uint32_t ids[HAM_SAT_TRACKED_MAX] = {0};
+    unsigned count = 0;
+    const cJSON *item = NULL;
+    cJSON_ArrayForEach(item, array) {
+        if (!cJSON_IsNumber(item) || !isfinite(item->valuedouble) ||
+                item->valuedouble < 1.0 ||
+                item->valuedouble > (double)UINT32_MAX ||
+                floor(item->valuedouble) != item->valuedouble) {
+            cJSON_Delete(root);
+            return web_send_error(req, "400 Bad Request", "NORAD 编号无效");
+        }
+        const uint32_t id = (uint32_t)item->valuedouble;
+        bool duplicate = false;
+        for (unsigned i = 0; i < count; ++i) {
+            if (ids[i] == id) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) continue;
+        if (app_media_sat_count() > 0 && !app_media_sat_find(id, NULL)) {
+            cJSON_Delete(root);
+            return web_send_error(req, "400 Bad Request", "卫星不在当前星历中");
+        }
+        ids[count++] = id;
+    }
+    cJSON_Delete(root);
+    if (web_tracked_store(ids, count) != ESP_OK) {
+        return web_send_error(req, "500 Internal Server Error", "关注列表保存失败");
+    }
+    atomic_fetch_add(&s_media.settings_version, 1);
+
+    cJSON *reply = cJSON_CreateObject();
+    cJSON *tracked_array = web_tracked_json(ids, count);
+    if (!reply || !tracked_array) {
+        cJSON_Delete(reply);
+        cJSON_Delete(tracked_array);
+        return web_send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    cJSON_AddBoolToObject(reply, "ok", true);
+    cJSON_AddNumberToObject(reply, "tracked_count", count);
+    cJSON_AddNumberToObject(reply, "tracked_max", HAM_SAT_TRACKED_MAX);
+    cJSON_AddStringToObject(reply, "message", "关注列表已保存并同步到设备。");
+    cJSON_AddItemToObject(reply, "tracked", tracked_array);
+    return web_send_json(req, reply);
+}
+
 static esp_err_t web_index_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/html; charset=utf-8");
@@ -142,17 +389,20 @@ static esp_err_t web_status_handler(httpd_req_t *req)
 {
     app_media_network_t network;
     app_media_weather_t weather;
-    app_media_fmo_t fmo;
     app_media_ephemeris_t ephem;
     app_media_network_get(&network);
     app_media_weather_get(&weather);
-    app_media_fmo_get(&fmo);
     app_media_ephemeris_get(&ephem);
+    app_media_fmo_t *fmo = web_fmo_snapshot_alloc();
+    if (!fmo) return web_send_error(req, "500 Internal Server Error", "out of memory");
     ham_settings_t settings;
     (void)web_settings_load(&settings);
 
     cJSON *root = cJSON_CreateObject();
-    if (!root) return web_send_error(req, "500 Internal Server Error", "out of memory");
+    if (!root) {
+        free(fmo);
+        return web_send_error(req, "500 Internal Server Error", "out of memory");
+    }
     cJSON_AddBoolToObject(root, "connected", network.connected);
     cJSON_AddBoolToObject(root, "configured", network.configured);
     cJSON_AddStringToObject(root, "ssid", network.ssid);
@@ -177,8 +427,9 @@ static esp_err_t web_status_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "tone_hz", settings.tone_hz);
     cJSON_AddNumberToObject(root, "wpm", settings.wpm);
     cJSON_AddStringToObject(root, "radio_url", settings.custom_url);
-    cJSON_AddStringToObject(root, "fmo_host", fmo.host);
-    cJSON_AddStringToObject(root, "fmo_status", fmo.status);
+    cJSON_AddStringToObject(root, "fmo_host", fmo->host);
+    cJSON_AddStringToObject(root, "fmo_status", fmo->status);
+    free(fmo);
     return web_send_json(req, root);
 }
 
@@ -201,9 +452,13 @@ static esp_err_t web_settings_handler(httpd_req_t *req)
     char radio_url[HAM_SETTINGS_URL_MAX];
     char fmo_host[192];
     snprintf(radio_url, sizeof(radio_url), "%s", next.custom_url);
-    app_media_fmo_t fmo_snapshot;
-    app_media_fmo_get(&fmo_snapshot);
-    snprintf(fmo_host, sizeof(fmo_host), "%s", fmo_snapshot.host);
+    app_media_fmo_t *fmo_snapshot = web_fmo_snapshot_alloc();
+    if (!fmo_snapshot) {
+        cJSON_Delete(root);
+        return web_send_error(req, "500 Internal Server Error", "out of memory");
+    }
+    snprintf(fmo_host, sizeof(fmo_host), "%s", fmo_snapshot->host);
+    free(fmo_snapshot);
     bool fmo_present = false;
     const bool ok = web_opt_number(root, "lat", &lat) &&
                     web_opt_number(root, "lon", &lon) &&
@@ -346,6 +601,10 @@ static esp_err_t web_server_start(void)
     const httpd_uri_t routes[] = {
         {.uri = "/", .method = HTTP_GET, .handler = web_index_handler},
         {.uri = "/api/status", .method = HTTP_GET, .handler = web_status_handler},
+        {.uri = "/api/satellites", .method = HTTP_GET,
+         .handler = web_satellites_get_handler},
+        {.uri = "/api/satellites", .method = HTTP_POST,
+         .handler = web_satellites_post_handler},
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = web_wifi_handler},
         {.uri = "/api/scan", .method = HTTP_POST, .handler = web_scan_handler},
         {.uri = "/api/settings", .method = HTTP_POST, .handler = web_settings_handler},
