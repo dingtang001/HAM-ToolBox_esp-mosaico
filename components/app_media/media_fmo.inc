@@ -14,7 +14,7 @@
 #define FMO_PERIODIC_SYNC_US (120LL * 1000000LL)
 #define FMO_COUNTS_PATH "/nand/ham_toolbox/fmo_qso_counts.csv"
 #define FMO_COUNTS_TMP_PATH "/nand/ham_toolbox/fmo_qso_counts.tmp"
-#define FMO_COUNTS_REFRESH_MS 60000
+#define FMO_COUNTS_REFRESH_US (30LL * 60LL * 1000000LL)
 
 typedef struct {
     char callsign[24];
@@ -46,7 +46,7 @@ static fmo_count_entry_t *s_fmo_count_table;
 static size_t s_fmo_count_table_count;
 static uint32_t s_fmo_counts_hash;
 static bool s_fmo_counts_file_written;
-static atomic_bool s_fmo_counts_dirty;
+static int64_t s_fmo_counts_next_us;
 
 static void *fmo_client_tag(int device, int kind)
 {
@@ -137,7 +137,6 @@ static void fmo_local_log_insert_locked(const ham_fmo_qso_log_t *log)
     }
     s_fmo_local_logs[pos] = *log;
     s_fmo_local_log_count++;
-    atomic_store(&s_fmo_counts_dirty, true);
 }
 
 static bool fmo_local_logs_append_file(const ham_fmo_qso_log_t *logs, size_t count)
@@ -328,7 +327,6 @@ static bool fmo_counts_write_file(const fmo_count_entry_t *entries, size_t count
 static bool fmo_counts_refresh(void)
 {
     if (!s_fmo_log_snapshot || !s_fmo_count_table) {
-        atomic_store(&s_fmo_counts_dirty, false);
         return false;
     }
     size_t log_count = 0;
@@ -373,7 +371,6 @@ static bool fmo_counts_refresh(void)
     const uint32_t hash =
         fmo_counts_hash_compute(s_fmo_count_table, s_fmo_count_table_count);
     if (s_fmo_counts_file_written && hash == s_fmo_counts_hash) {
-        atomic_store(&s_fmo_counts_dirty, false);
         return false;
     }
     bool wrote = false;
@@ -386,7 +383,6 @@ static bool fmo_counts_refresh(void)
     } else {
         s_fmo_counts_file_written = false;
     }
-    atomic_store(&s_fmo_counts_dirty, false);
     return wrote;
 }
 
@@ -394,8 +390,12 @@ static void fmo_store_task(void *arg)
 {
     (void)arg;
     for (;;) {
-        const TickType_t wait = atomic_load(&s_fmo_counts_dirty)
-                                    ? 0 : pdMS_TO_TICKS(FMO_COUNTS_REFRESH_MS);
+        const int64_t now_us = esp_timer_get_time();
+        const int64_t remaining_us =
+            s_fmo_counts_next_us > now_us ? s_fmo_counts_next_us - now_us : 0;
+        const TickType_t wait = remaining_us > 0
+                                    ? pdMS_TO_TICKS((uint32_t)(remaining_us / 1000))
+                                    : 0;
         (void)xSemaphoreTake(s_fmo_append_signal, wait);
         bool wrote_any = false;
         for (;;) {
@@ -419,7 +419,11 @@ static void fmo_store_task(void *arg)
                 wrote_any = true;
             }
         }
-        const bool wrote_counts = fmo_counts_refresh();
+        bool wrote_counts = false;
+        if (esp_timer_get_time() >= s_fmo_counts_next_us) {
+            wrote_counts = fmo_counts_refresh();
+            s_fmo_counts_next_us = esp_timer_get_time() + FMO_COUNTS_REFRESH_US;
+        }
         if (wrote_any || wrote_counts) (void)mosaico_nand_storage_reclaim();
     }
 }
@@ -455,7 +459,7 @@ static bool fmo_store_start(void)
     }
     s_fmo_counts_hash = 0;
     s_fmo_counts_file_written = false;
-    atomic_init(&s_fmo_counts_dirty, false);
+    s_fmo_counts_next_us = esp_timer_get_time() + FMO_COUNTS_REFRESH_US;
     s_fmo_append_pending_count = 0;
     s_fmo_append_signal = xSemaphoreCreateBinary();
     if (!s_fmo_append_signal ||
@@ -620,19 +624,6 @@ static int fmo_send_qso_page(int device, unsigned page, unsigned page_size)
     char request[160];
     const int length = ham_fmo_build_qso_page(request, sizeof(request), page, page_size);
     return fmo_send_text(device, request, length);
-}
-
-static int fmo_send_host_reachability(int device)
-{
-    static const char device_request[] =
-        "{\"type\":\"config\",\"subType\":\"getUserPhyDeviceName\",\"data\":{}}";
-    static const char antenna_request[] =
-        "{\"type\":\"config\",\"subType\":\"getUserPhyAnt\",\"data\":{}}";
-    int result = fmo_send_text(device, device_request, (int)strlen(device_request));
-    if (result >= 0) {
-        result = fmo_send_text(device, antenna_request, (int)strlen(antenna_request));
-    }
-    return result;
 }
 
 static int64_t fmo_json_int64(cJSON *obj, const char *name)
@@ -931,7 +922,6 @@ static void fmo_handle_ws_data(int device, bool event_client,
 
     bool refresh_current = false;
     bool refresh_station_list = false;
-    bool refresh_host_reachability = false;
     if (event_client) {
         lock_media();
         const uint32_t previous_seq = s_media.fmo.view.callsign_seq;
@@ -943,9 +933,6 @@ static void fmo_handle_ws_data(int device, bool event_client,
         } else if (was_speaking && !s_media.fmo.view.speaking) {
             fmo_refresh_known_call_count_locked();
         }
-        refresh_host_reachability = s_media.fmo.view.speaking &&
-                                    (!s_media.fmo.view.host_device[0] ||
-                                     !s_media.fmo.view.host_antenna[0]);
         unlock_media();
     } else {
         const bool is_qso = strstr(buf, "\"type\":\"qso\"") != NULL ||
@@ -968,7 +955,6 @@ static void fmo_handle_ws_data(int device, bool event_client,
         }
     }
     *used = 0;
-    if (refresh_host_reachability) (void)fmo_send_host_reachability(device);
     if (refresh_current) (void)fmo_send_current(device);
     if (refresh_station_list) {
         (void)fmo_send_pinned_list(device);
@@ -1185,7 +1171,6 @@ static void fmo_ws_event_handler(void *handler_args, esp_event_base_t base,
             (void)fmo_send_pinned_list(device);
             (void)fmo_send_station_list(device);
             (void)fmo_send_active_list(device);
-            (void)fmo_send_host_reachability(device);
             fmo_refresh_known_call_count();
         }
         if (!event_client) fmo_queue_sync(device, false);
@@ -1467,7 +1452,6 @@ static void fmo_set_primary_now(int target)
         (void)fmo_send_pinned_list(primary);
         (void)fmo_send_station_list(primary);
         (void)fmo_send_active_list(primary);
-        (void)fmo_send_host_reachability(primary);
     }
     fmo_refresh_known_call_count();
     fmo_queue_sync(primary, false);

@@ -394,8 +394,6 @@ void ham_fmo_parse_event(ham_fmo_view_t *view, const char *json)
                                                            sizeof(device_keys) / sizeof(device_keys[0]));
             const char *antenna = json_reachability_string(data, antenna_keys,
                                                             sizeof(antenna_keys) / sizeof(antenna_keys[0]));
-            if ((!device || !device[0]) && view->host_device[0]) device = view->host_device;
-            if ((!antenna || !antenna[0]) && view->host_antenna[0]) antenna = view->host_antenna;
             if (speaking && call && call[0]) {
                 const bool same_active = view->speaking && view->current_callsign[0] &&
                                          strcmp(view->current_callsign, call) == 0;
@@ -635,16 +633,12 @@ bool ham_fmo_parse_station(ham_fmo_view_t *view, const char *json)
             const char *name = json_string(data, "deviceName");
             if (name) {
                 copy_field(view->host_device, sizeof(view->host_device), name);
-                if (view->speaking)
-                    copy_field(view->device, sizeof(view->device), name);
             }
             recognized = true;
         } else if (strcmp(sub, "getUserPhyAntResponse") == 0) {
             const char *ant = json_string(data, "ant");
             if (ant) {
                 copy_field(view->host_antenna, sizeof(view->host_antenna), ant);
-                if (view->speaking)
-                    copy_field(view->antenna, sizeof(view->antenna), ant);
             }
             recognized = true;
         }

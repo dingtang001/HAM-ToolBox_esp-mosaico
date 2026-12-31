@@ -183,21 +183,28 @@ static void test_fmo(void)
         "{\"ant\":\"J型天线\"}}"));
     assert(strcmp(view.host_device, "ANYTONE D890UV") == 0);
     assert(strcmp(view.host_antenna, "J型天线") == 0);
-    assert(strcmp(view.device, "ANYTONE D890UV") == 0);
-    assert(strcmp(view.antenna, "J型天线") == 0);
+    assert(view.device[0] == '\0');
+    assert(view.antenna[0] == '\0');
     ham_fmo_parse_event(&view,
         "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
         "{\"callsign\":\"BG2KIO\",\"grid\":\"PN25jc\",\"isSpeaking\":true,"
         "\"isHost\":true,\"crossServer\":false}}");
-    assert(strcmp(view.device, "ANYTONE D890UV") == 0);
-    assert(strcmp(view.antenna, "J型天线") == 0);
+    assert(view.device[0] == '\0');
+    assert(view.antenna[0] == '\0');
     assert(view.is_host);
     ham_fmo_parse_event(&view,
         "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
         "{\"callsign\":\"BG9EQY\",\"grid\":\"OM36tf\",\"isSpeaking\":true,"
         "\"isHost\":false,\"crossServer\":false}}");
-    assert(strcmp(view.device, "ANYTONE D890UV") == 0);
-    assert(strcmp(view.antenna, "J型天线") == 0);
+    assert(view.device[0] == '\0');
+    assert(view.antenna[0] == '\0');
+    ham_fmo_parse_event(&view,
+        "{\"type\":\"qso\",\"subType\":\"callsign\",\"data\":"
+        "{\"callsign\":\"BG9EQY\",\"grid\":\"OM36tf\",\"isSpeaking\":true,"
+        "\"isHost\":false,\"crossServer\":false,\"rig\":\"FT-5DR\","
+        "\"antenna\":\"X510\"}}");
+    assert(strcmp(view.device, "FT-5DR") == 0);
+    assert(strcmp(view.antenna, "X510") == 0);
     assert(ham_fmo_count_qso_callsign(
         "{\"type\":\"qso\",\"subType\":\"getListResponse\",\"data\":{"
         "\"page\":0,\"pageSize\":20,\"count\":4,\"list\":["
