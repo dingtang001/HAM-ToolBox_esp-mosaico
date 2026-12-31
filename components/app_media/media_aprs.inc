@@ -11,7 +11,7 @@
 #define APRS_REACH_PATH "/nand/ham_toolbox/aprs_reach.bin"
 #define APRS_REACH_TMP_PATH "/nand/ham_toolbox/aprs_reach.tmp"
 #define APRS_REACH_MAGIC 0x41505231u
-#define APRS_REACH_VERSION 2u
+#define APRS_REACH_VERSION 3u
 #define APRS_REACH_UPDATE_INTERVAL_SEC (2LL * 60LL * 60LL)
 #define FMO_MAP_API_URL "https://map.srv.ink/v401/api/bootstrap"
 #define FMO_MAP_REFRESH_SEC (30LL * 60LL)
@@ -32,7 +32,8 @@ typedef struct {
     int32_t lat_e6;
     int32_t lon_e6;
     uint8_t has_position;
-    uint8_t reserved[3];
+    uint8_t fmo_symbol;
+    uint8_t reserved[2];
 } aprs_reach_entry_t;
 
 static aprs_reach_entry_t *s_aprs_reach;
@@ -124,6 +125,8 @@ static bool aprs_reach_prefer(const aprs_reach_entry_t *candidate,
                               const aprs_reach_entry_t *current)
 {
     if (!current) return true;
+    if (candidate->fmo_symbol != current->fmo_symbol)
+        return candidate->fmo_symbol > current->fmo_symbol;
     if (candidate->updated_unix != current->updated_unix)
         return candidate->updated_unix > current->updated_unix;
     const unsigned candidate_score = aprs_reach_score(candidate);
@@ -228,7 +231,8 @@ static void aprs_reach_load(void)
             aprs_reach_header_t header = {0};
             if (fread(&header, 1, sizeof(header), file) == sizeof(header) &&
                     header.magic == APRS_REACH_MAGIC &&
-                    header.version == APRS_REACH_VERSION &&
+                    (header.version == 2 ||
+                     header.version == APRS_REACH_VERSION) &&
                     header.count <= APRS_REACH_MAX) {
                 for (uint32_t i = 0; i < header.count; ++i) {
                     aprs_reach_entry_t entry = {0};
@@ -237,6 +241,8 @@ static void aprs_reach_load(void)
                     entry.rig[sizeof(entry.rig) - 1] = '\0';
                     entry.antenna[sizeof(entry.antenna) - 1] = '\0';
                     if (entry.has_position > 1) entry.has_position = 0;
+                    if (header.version == 2) entry.fmo_symbol = 0;
+                    if (entry.fmo_symbol > 1) entry.fmo_symbol = 0;
                     if (entry.has_position &&
                             (entry.lat_e6 < -90000000 || entry.lat_e6 > 90000000 ||
                              entry.lon_e6 < -180000000 || entry.lon_e6 > 180000000)) {
@@ -271,7 +277,8 @@ static void aprs_reach_load(void)
 
 static void aprs_reach_update(const char *callsign, const char *rig,
                               const char *antenna, bool has_position,
-                              double lat, double lon, bool force)
+                              double lat, double lon, bool fmo_symbol,
+                              bool force)
 {
     if (!s_aprs_reach || !callsign || !callsign[0]) return;
     if (has_position &&
@@ -325,11 +332,17 @@ static void aprs_reach_update(const char *callsign, const char *rig,
             s_aprs_reach[index].lat_e6 = lat_e6;
             s_aprs_reach[index].lon_e6 = lon_e6;
         }
+        if (fmo_symbol) s_aprs_reach[index].fmo_symbol = 1;
         s_aprs_reach[index].updated_unix = now;
         changed = true;
         accepted = true;
     } else {
         aprs_reach_entry_t *entry = &s_aprs_reach[index];
+        if (fmo_symbol && !entry->fmo_symbol) {
+            entry->fmo_symbol = 1;
+            changed = true;
+            accepted = true;
+        }
         if (force) {
             if (rig && rig[0] && strcmp(entry->rig, rig) != 0) {
                 copy_text(entry->rig, sizeof(entry->rig), rig);
@@ -472,11 +485,13 @@ static void aprs_handle_line(const char *line)
     char antenna[48] = {0};
     bool has_position = false;
     double lat = 0.0, lon = 0.0;
+    bool fmo_symbol = false;
     if (!ham_fmo_parse_aprs_beacon(line, callsign, sizeof(callsign),
                                    rig, sizeof(rig), antenna, sizeof(antenna),
-                                   &has_position, &lat, &lon))
+                                   &has_position, &lat, &lon, &fmo_symbol))
         return;
-    aprs_reach_update(callsign, rig, antenna, has_position, lat, lon, false);
+    aprs_reach_update(callsign, rig, antenna, has_position, lat, lon,
+                      fmo_symbol, false);
 }
 
 static void aprs_is_session(int fd, const char *owner)
@@ -568,6 +583,7 @@ typedef struct {
     double lon;
     int64_t last_seen_ms;
     bool exact_match;
+    bool fmo_symbol;
     bool valid;
 } fmo_map_match_t;
 
@@ -703,6 +719,7 @@ static bool fmo_map_lookup_snapshot(const char *json, size_t length,
                     cJSON_GetObjectItemCaseSensitive(root, "server");
                 const char *raw_aprs = fmo_map_json_string(server, "rawAprs");
                 bool raw_position = false;
+                bool raw_fmo_symbol = false;
                 double raw_lat = 0.0, raw_lon = 0.0;
                 if (raw_aprs) {
                     char aprs_call[24] = {0};
@@ -713,7 +730,7 @@ static bool fmo_map_lookup_snapshot(const char *json, size_t length,
                                                   sizeof(aprs_rig), aprs_antenna,
                                                   sizeof(aprs_antenna),
                                                   &raw_position, &raw_lat,
-                                                  &raw_lon)) {
+                                                  &raw_lon, &raw_fmo_symbol)) {
                         if ((!rig || !rig[0]) && aprs_rig[0]) rig = aprs_rig;
                         if ((!antenna || !antenna[0]) && aprs_antenna[0])
                             antenna = aprs_antenna;
@@ -743,6 +760,9 @@ static bool fmo_map_lookup_snapshot(const char *json, size_t length,
                     candidate.lon = raw_lon;
                     candidate.has_position = true;
                 }
+                /* All map.fmo.net.cn presences originate from FMO devices. */
+                (void)raw_fmo_symbol;
+                candidate.fmo_symbol = true;
                 if (fmo_map_match_better(&candidate, &best)) best = candidate;
             }
         }
@@ -858,7 +878,8 @@ static void fmo_map_task(void *arg)
             ESP_LOGI(TAG, "FMO map match %s: %s RIG=%s ANT=%s",
                      lookup, match.callsign, match.rig, match.antenna);
             aprs_reach_update(match.callsign, match.rig, match.antenna,
-                              match.has_position, match.lat, match.lon, true);
+                              match.has_position, match.lat, match.lon,
+                              match.fmo_symbol, true);
             lock_media();
             if (s_media.fmo.view.speaking &&
                     aprs_callsign_base_equal(s_media.fmo.view.current_callsign,

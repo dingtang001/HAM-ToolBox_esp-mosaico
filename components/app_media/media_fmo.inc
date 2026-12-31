@@ -1580,6 +1580,21 @@ void app_media_fmo_request_location(const char *grid, bool has_gps,
                 cache_fresh ? esp_timer_get_time() : 0;
             wake = !cache_fresh;
         } else {
+            if (has_gps && normalized[0]) {
+                char grid_key[GEO_CACHE_KEY_SIZE] = {0};
+                snprintf(grid_key, sizeof(grid_key), "GRID:%s", normalized);
+                app_media_address_t grid_cached = {0};
+                bool grid_fresh = false;
+                if (geo_cache_lookup_locked(grid_key, &grid_cached, &grid_fresh)) {
+                    s_media.fmo.remote_address = grid_cached;
+                    copy_text(s_media.fmo.remote_address_resolved_key,
+                              sizeof(s_media.fmo.remote_address_resolved_key),
+                              grid_key);
+                    copy_text(s_media.fmo.remote_address_resolved_grid,
+                              sizeof(s_media.fmo.remote_address_resolved_grid),
+                              normalized);
+                }
+            }
             wake = key[0] != '\0';
         }
     } else if (key[0] && s_media.fmo.remote_address_requested_us == 0 &&

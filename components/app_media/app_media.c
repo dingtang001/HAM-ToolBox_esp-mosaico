@@ -693,6 +693,132 @@ static bool fetch_space_weather(ham_space_weather_t *out)
     return true;
 }
 
+static void address_append_part(char *out, size_t capacity, const char *part)
+{
+    if (!out || capacity == 0 || !part || !part[0]) return;
+    if (out[0]) {
+        const char *last = out;
+        for (const char *p = out; *p;) {
+            const char *next = strchr(p, ' ');
+            if (!next) {
+                last = p;
+                break;
+            }
+            last = p;
+            p = next + 1;
+        }
+        if (strcmp(last, part) == 0) return;
+    }
+    size_t used = strlen(out);
+    const size_t length = strlen(part);
+    if (used && used + 1 < capacity) out[used++] = ' ';
+    const size_t room = used < capacity ? capacity - used - 1 : 0;
+    const size_t take = length < room ? length : room;
+    if (take) memcpy(out + used, part, take);
+    out[used + take] = '\0';
+}
+
+static const char *address_json_string(const cJSON *object, const char *key)
+{
+    if (!object || !key) return NULL;
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, key);
+    return cJSON_IsString(item) && item->valuestring ? item->valuestring : NULL;
+}
+
+static bool parse_nominatim_address(const char *json, char *out, size_t capacity)
+{
+    if (!json || !out || capacity == 0) return false;
+    out[0] = '\0';
+    cJSON *root = cJSON_Parse(json);
+    if (!cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return false;
+    }
+    const cJSON *address = cJSON_GetObjectItemCaseSensitive(root, "address");
+    if (cJSON_IsObject(address)) {
+        static const char *const city_keys[] = {
+            "city", "municipality", "town", "prefecture",
+        };
+        static const char *const district_keys[] = {
+            "city_district", "district", "county", "suburb",
+        };
+        address_append_part(out, capacity,
+                            address_json_string(address, "state"));
+        const char *city = NULL;
+        for (size_t i = 0; i < sizeof(city_keys) / sizeof(city_keys[0]); ++i) {
+            city = address_json_string(address, city_keys[i]);
+            if (city && city[0]) break;
+        }
+        address_append_part(out, capacity, city);
+        const char *district = NULL;
+        for (size_t i = 0; i < sizeof(district_keys) / sizeof(district_keys[0]); ++i) {
+            district = address_json_string(address, district_keys[i]);
+            if (district && district[0]) break;
+        }
+        address_append_part(out, capacity, district);
+    }
+    if (!out[0]) {
+        const char *display = address_json_string(root, "display_name");
+        if (display) copy_text(out, capacity, display);
+    }
+    cJSON_Delete(root);
+    return out[0] != '\0';
+}
+
+static bool fetch_nominatim_address(double lat, double lon, app_media_address_t *out)
+{
+    char url[384];
+    snprintf(url, sizeof(url),
+             "https://nominatim.openstreetmap.org/reverse"
+             "?format=jsonv2&lat=%.6f&lon=%.6f&zoom=10&addressdetails=1"
+             "&accept-language=zh-CN",
+             lat, lon);
+    char *response = heap_caps_calloc(1, ADDRESS_RESPONSE_MAX,
+                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!response) response = calloc(1, ADDRESS_RESPONSE_MAX);
+    if (!response) return false;
+    http_body_t body = {
+        .body = response,
+        .capacity = ADDRESS_RESPONSE_MAX,
+        .length = 0,
+    };
+    esp_http_client_config_t config = {
+        .url = url,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = 12000,
+        .buffer_size = 1024,
+        .buffer_size_tx = 512,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .event_handler = weather_http_event,
+        .user_data = &body,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (!client) {
+        free(response);
+        return false;
+    }
+    esp_http_client_set_header(client, "User-Agent", "MosaicoHAM/1.0");
+    const esp_err_t err = esp_http_client_perform(client);
+    const int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+    app_media_address_t parsed = {0};
+    const bool ok = err == ESP_OK && status == 200 && body.length > 0 &&
+                    parse_nominatim_address(response, parsed.text,
+                                            sizeof(parsed.text));
+    free(response);
+    if (!ok) {
+        ESP_LOGW(TAG, "Nominatim address request failed: %s status=%d",
+                 esp_err_to_name(err), status);
+        return false;
+    }
+    parsed.valid = true;
+    parsed.lat = lat;
+    parsed.lon = lon;
+    parsed.updated_unix = time(NULL);
+    *out = parsed;
+    return true;
+}
+
 static bool fetch_address(double lat, double lon, app_media_address_t *out)
 {
     char url[320];
@@ -732,7 +858,7 @@ static bool fetch_address(double lat, double lon, app_media_address_t *out)
     free(response);
     if (!ok) {
         ESP_LOGW(TAG, "address request failed: %s status=%d", esp_err_to_name(err), status);
-        return false;
+        return fetch_nominatim_address(lat, lon, out);
     }
     parsed.valid = true;
     parsed.lat = lat;

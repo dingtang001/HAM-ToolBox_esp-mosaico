@@ -99,7 +99,7 @@ bool ham_fmo_parse_aprs_beacon(const char *line, char *callsign,
                                size_t callsign_capacity, char *rig,
                                size_t rig_capacity, char *antenna,
                                size_t antenna_capacity, bool *has_position,
-                               double *lat, double *lon);
+                               double *lat, double *lon, bool *fmo_symbol);
 bool ham_fmo_callsign_is_ai(const char *callsign);
 void ham_fmo_normalize_callsign(const char *callsign, char *out, size_t capacity);
 

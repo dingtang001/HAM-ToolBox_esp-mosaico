@@ -2830,9 +2830,10 @@ static void refresh_fmo(struct app_ham *s)
     if (hero_gps) {
         if (fmo.remote_address.valid) {
             qth = fmo.remote_address.text;
+        } else if (hero_grid[0]) {
+            qth = hero_grid;
         } else {
-            snprintf(buffer, sizeof(buffer), "%.3f, %.3f", hero_lat, hero_lon);
-            qth = buffer;
+            qth = "-";
         }
     } else if (hero_grid[0]) {
         if (fmo.remote_address.valid &&
