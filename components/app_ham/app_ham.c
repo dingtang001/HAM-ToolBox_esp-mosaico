@@ -2602,12 +2602,16 @@ static void refresh_fmo(struct app_ham *s)
                      active ? (hero_fmo ? COLOR_AMBER :
                                (hero_ai ? COLOR_BLUE : COLOR_TEXT))
                             : COLOR_MUTED);
-    fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_MAIN_AI_BADGE, hero_ai);
+    const bool hero_source_known = hero_ai || hero_fmo || hero_software;
     fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_MAIN_SOURCE_TEXT,
-                    hero_fmo || hero_software);
-    if (hero_fmo || hero_software) {
+                    hero_source_known);
+    if (hero_source_known) {
         set_text_cached(s, gsp_ham_toolbox_fmo_main_source_text_set_text,
-                        hero_fmo ? "FMO" : "软件");
+                        hero_ai ? "AI PassPort" :
+                        (hero_fmo ? "FMO" : "软件"));
+        set_color_cached(s, gsp_ham_toolbox_fmo_main_source_text_set_color_rgb888,
+                         hero_ai ? COLOR_BLUE :
+                         (hero_fmo ? COLOR_AMBER : COLOR_TEXT));
     }
 
     const char *qth = "-";
@@ -2680,12 +2684,16 @@ static void refresh_fmo(struct app_ham *s)
             popup_address = fmo.remote_address.text;
         }
         fmo_update_popup_address(s, popup_address);
-        fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_AI_BADGE, ai_passport);
+        const bool popup_source_known = ai_passport || fmo_device || software;
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_SOURCE_TEXT,
-                        fmo_device || software);
-        if (fmo_device || software) {
+                        popup_source_known);
+        if (popup_source_known) {
             set_text_cached(s, gsp_ham_toolbox_fmo_popup_source_text_set_text,
-                            fmo_device ? "FMO" : "软件");
+                            ai_passport ? "AI PassPort" :
+                            (fmo_device ? "FMO" : "软件"));
+            set_color_cached(s, gsp_ham_toolbox_fmo_popup_source_text_set_color_rgb888,
+                             ai_passport ? COLOR_BLUE :
+                             (fmo_device ? COLOR_AMBER : COLOR_TEXT));
         }
         const bool show_device = fmo.view.device[0] != '\0';
         fmo_set_visible(s, GSP_HAM_TOOLBOX_OBJ_KEY_FMO_POPUP_DEVICE,

@@ -6415,21 +6415,6 @@
    ]
   },
   {
-   "type": "image",
-   "parent_name": "pg_fmo",
-   "name": "fmo_main_ai_badge",
-   "x": 404,
-   "y": 28,
-   "w": 52,
-   "h": 30,
-   "image": "images/ai_passport_badge.png",
-   "codec": "store",
-   "hidden": true,
-   "dynamic": [
-    "visible"
-   ]
-  },
-  {
    "type": "label",
    "parent_name": "pg_fmo",
    "name": "fmo_main_source_text",
@@ -6447,6 +6432,7 @@
    "hidden": true,
    "dynamic": [
     "text",
+     "color",
     "visible"
    ]
   },
@@ -6876,38 +6862,24 @@
    "font_charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/"
   },
   {
-   "type": "image",
-   "parent_name": "fmo_popup",
-   "name": "fmo_ai_badge",
-   "x": 390,
-   "y": 144,
-   "w": 76,
-   "h": 42,
-   "image": "images/ai_passport_badge.png",
-   "codec": "store",
-   "hidden": true,
-   "dynamic": [
-    "visible"
-   ]
-  },
-  {
    "type": "label",
    "parent_name": "fmo_popup",
    "name": "fmo_popup_source_text",
-   "x": 354,
+   "x": 306,
    "y": 146,
-   "w": 104,
+   "w": 152,
    "h": 40,
    "text": " ",
    "font_size": 24,
    "fg_color": "#FFB454",
-   "text_align": "center",
+   "text_align": "right",
    "overflow": "clip",
    "bg_color": "#173545",
    "radius": 8,
    "hidden": true,
    "dynamic": [
     "text",
+     "color",
     "visible"
    ]
   },
